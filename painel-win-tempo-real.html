@@ -182,7 +182,7 @@ td{padding:5px 6px;font-size:12px}th{padding:4px 6px}
   <details>
     <summary>Como cada número é calculado (e o que não dá para calcular)</summary>
     <div style="font-size:12.5px;color:var(--soft);line-height:1.55;display:flex;flex-direction:column;gap:6px;margin-top:8px;max-width:1100px">
-      <div><b>Integridade.</b> A página fica cinza, sem sinal, quando: a conexão cai; a Cedro não está "Connected"; o ativo não está "active"; chegou negócio com <span class="num">is_replay</span> no último minuto; faltou <span class="num">trade_number</span> no último minuto; o atraso mediano (chegada − hora do negócio) passa do limite; ou o feed fica parado além do limite com o ativo aberto. O atraso mistura latência e diferença de relógio: o navegador não consegue medir NTP sozinho.</div>
+      <div><b>Integridade.</b> A página fica cinza, sem sinal, quando: a conexão cai; a Cedro não está "Connected"; o ativo não está "active"; chegou negócio com <span class="num">is_replay</span> no último minuto; faltou mais que o limite de negócios (<span class="num">trade_number</span>) no último minuto, 2% por padrão; o atraso mediano (chegada − hora do negócio) passa do limite; ou o feed fica parado além do limite com o ativo aberto. O atraso mistura latência e diferença de relógio: o navegador não consegue medir NTP sozinho.</div>
       <div><b>1 · RLP.</b> Estoque por código = saldo <span class="num">rlp_balance</span> do resumo no momento da assinatura, somado aos negócios tipo 5 (RLP comprou, +) e 6 (RLP vendeu, −). Quando o estoque passa do limiar, o hedge esperado é o lado oposto, em IND = estoque ÷ 5. Hedge detectado = agressão do mesmo código no lado oposto (WIN, IND ou próximo vencimento) somando pelo menos a fração configurada. O atraso esperado é a mediana dos atrasos observados (hoje + pregões guardados neste navegador); sem observações, aparece "sem histórico".</div>
       <div><b>2 · Fluxo líquido.</b> Bruto = agressão do código em WIN + IND×5. Rolagem = perna agressora no vencimento atual casada com perna oposta do mesmo código no próximo, dentro da janela. Arb = perna agressora no índice casada com R$ oposto do mesmo código nas ações da cesta dentro da janela. A cesta assinada é só uma parte do Ibovespa, então a remoção de arb tende a ficar abaixo da real. Conta desde que o painel abriu, porque o feed não manda os negócios anteriores.</div>
       <div><b>3 · MMs.</b> Por código, a partir das mensagens do book com corretora: cancelamento = saídas do book sem negócio do mesmo código no mesmo preço em até 300 ms; ordem/negócio = (inclusões + alterações) ÷ negócios do código; lote típico = mediana dos lotes incluídos. MM/HFT = passa dos limites de cancelamento, ordem/negócio e presença nos dois lados. Vácuo = profundidade top-5 caiu pela fração configurada em 60 s e pelo menos N MMs saíram do top-5.</div>
@@ -248,6 +248,7 @@ const PDEF = [
   ['skewMaxMs', 'Atraso máx. com hora em ms (ms)', 500],
   ['skewMaxSec', 'Atraso máx. com hora em segundos (ms)', 1500],
   ['staleMs', 'Feed parado máx. (ms)', 10000],
+  ['gapMaxPct', 'Negócios perdidos máx. no último minuto (%)', 2],
   ['printPct', 'Print grande: percentil do lote', 99.5],
   ['sweepMs', 'Sweep: janela (ms)', 50],
   ['sweepLevels', 'Sweep: níveis de preço cruzados', 3],
@@ -301,7 +302,7 @@ function freshState(mode) {
     kinds: {}, lastByKind: {},
     rtt: NaN, lastMsgMain: 0,
     // trades / integrity
-    lastNum: {}, tnPend: [], steps: {}, gapTimes: [], gapsTotal: 0, dupTotal: 0, replayAt: 0, retroTotal: 0,
+    lastNum: {}, tnPend: [], steps: {}, tnBk: [], gapsTotal: 0, dupTotal: 0, replayAt: 0, retroTotal: 0,
     msRes: null, skews: [], tpsWin: [], lastTradeAt: 0, lastTradeTime: 0,
     last: NaN, sessHigh: NaN, sessLow: NaN,
     sizes: [], recent: [], sweepBuf: [],
@@ -526,14 +527,18 @@ function settleTn(t) {
   const ready = P_.filter(x => x.nr <= maxOld).sort((a, b) => a.nr - b.nr);
   S.tnPend = P_.filter(x => x.nr > maxOld);
   const tk = roles().main;
+  const sec = Math.floor(t / 1000), B = S.tnBk || (S.tnBk = []);
+  let bk = B[B.length - 1]; if (!bk || bk.s !== sec) { bk = {s: sec, ok: 0, miss: 0}; B.push(bk); }
+  while (B.length && sec - B[0].s >= 60) B.shift();
   for (const x of ready) {
     const ln = S.lastNum[tk];
     if (ln === undefined) { S.lastNum[tk] = x.nr; continue; }
     const d = x.nr - ln;
     if (d <= 0) { S.dupTotal++; continue; }
     if (d <= 50) S.steps[d] = (S.steps[d] || 0) + 1;
+    bk.ok++;
     const step = stepOf();
-    if (d > step && step > 0) { const miss = Math.round(d / step) - 1; if (miss > 0) { S.gapsTotal += miss; S.gapTimes.push(t); } }
+    if (d > step && step > 0) { const miss = Math.round(d / step) - 1; if (miss > 0) { S.gapsTotal += miss; bk.miss += miss; } }
     S.lastNum[tk] = x.nr;
   }
 }
@@ -772,14 +777,16 @@ function integrity(t) {
   if (phase && phase !== 'active') r.push('fase do ativo: ' + phase);
   if (tkS && !/^active$/i.test(tkS)) r.push('ativo no servidor: ' + tkS);
   if (S.replayAt && t - S.replayAt < 60000) r.push('negócios em replay no último minuto');
-  const gapsRecent = S.gapTimes.filter(x => t - x < 60000).length;
-  if (gapsRecent) r.push('faltaram negócios (trade_number) no último minuto');
+  let tnOk = 0, gapsRecent = 0; for (const b of (S.tnBk || [])) if (t - b.s * 1000 < 60000) { tnOk += b.ok; gapsRecent += b.miss; }
+  const gapPct = gapsRecent ? 100 * gapsRecent / (tnOk + gapsRecent) : 0;
+  const gapMax = Number.isFinite(+P_.gapMaxPct) ? +P_.gapMaxPct : 2;
+  if (gapPct > gapMax) r.push(`faltaram ${f0(gapsRecent)} negócios (trade_number) no último minuto, ${gapPct.toFixed(1).replace('.', ',')}% (> ${String(gapMax).replace('.', ',')}%)`);
   const skew = median(S.skews.slice(-50));
   const skMax = S.msRes ? P_.skewMaxMs : P_.skewMaxSec;
   if (Number.isFinite(skew) && Math.abs(skew) > skMax) r.push(`atraso do feed ${f0(skew)} ms (> ${f0(skMax)} ms)`);
   if ((phase === 'active' || !phase) && S.lastTradeAt && t - S.lastTradeAt > P_.staleMs) r.push(`nenhum negócio do ${roles().main} há ${f0((t - S.lastTradeAt) / 1000)} s`);
   if (!S.lastTradeAt) r.push('nenhum negócio recebido ainda');
-  return {reasons: r, skew, gapsRecent, phase, tkS, ced};
+  return {reasons: r, skew, gapsRecent, gapPct, gapMax, phase, tkS, ced};
 }
 
 /* ============================== events log ============================== */
@@ -913,7 +920,7 @@ function renderIntegrity(t, I) {
   s += kv('Atraso feed (mediana)', Number.isFinite(I.skew) ? f0(I.skew) + ' ms' : '—', Number.isFinite(I.skew) && Math.abs(I.skew) > (S.msRes ? P().skewMaxMs : P().skewMaxSec));
   s += kv('Hora do negócio', S.msRes === null ? '—' : S.msRes ? 'com ms' : 'só segundos');
   s += kv('Trades/s', f1(tps));
-  s += kv('Gaps trade_number', f0(S.gapsTotal) + (I.gapsRecent ? ' (últ. min)' : ''), I.gapsRecent > 0);
+  s += kv('Gaps trade_number', I.gapsRecent ? `${f0(I.gapsRecent)} no últ. min (${I.gapPct.toFixed(1).replace('.', ',')}%)` : '0 no últ. min', I.gapPct > I.gapMax);
   s += kv('Último trade', S.lastTradeTime ? tHMSm(S.lastTradeTime) : '—');
   s += kv('Book', S.bookBad ? 'cruzado' : S.bookSynced === true ? 'sincronizado' : S.bookSynced ? 'parcial' : '—', S.bookBad);
   s += `<div style="margin-left:auto;align-self:center;font-size:11px;color:var(--mut);max-width:300px;padding:3px 4px">Qualquer item fora da faixa → página em cinza, sem sinal. Replay, fase ≠ active, gap ou atraso acima do limite bloqueiam.</div>`;
