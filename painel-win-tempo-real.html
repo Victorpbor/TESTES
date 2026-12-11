@@ -301,7 +301,7 @@ function freshState(mode) {
     kinds: {}, lastByKind: {},
     rtt: NaN, lastMsgMain: 0,
     // trades / integrity
-    lastNum: {}, steps: {}, gapTimes: [], gapsTotal: 0, dupTotal: 0, replayAt: 0, retroTotal: 0,
+    lastNum: {}, tnPend: [], steps: {}, gapTimes: [], gapsTotal: 0, dupTotal: 0, replayAt: 0, retroTotal: 0,
     msRes: null, skews: [], tpsWin: [], lastTradeAt: 0, lastTradeTime: 0,
     last: NaN, sessHigh: NaN, sessLow: NaN,
     sizes: [], recent: [], sweepBuf: [],
@@ -449,16 +449,8 @@ function onTrade(t, arr) {
     if (S.msRes === null && typeof t.trade_date === 'string') S.msRes = /[T ]\d\d:\d\d:\d\d[.,]\d/.test(t.trade_date);
     if (t.is_replay) S.replayAt = arr;
     if (t.is_retroactive) S.retroTotal++;
-    // trade_number continuity
-    const ln = S.lastNum[tk];
-    if (ln !== undefined) {
-      const d = nr - ln;
-      if (d > 0 && d <= 50) S.steps[d] = (S.steps[d] || 0) + 1;
-      const step = stepOf();
-      if (d > step && step > 0) { const miss = Math.round(d / step) - 1; if (miss > 0) { S.gapsTotal += miss; S.gapTimes.push(arr); } }
-      else if (d <= 0) S.dupTotal++;
-    }
-    if (ln === undefined || nr > ln) S.lastNum[tk] = nr;
+    // trade_number continuity: espera 2 s antes de contar buraco, porque negócios podem chegar fora de ordem
+    if (Number.isFinite(nr)) { S.tnPend.push({nr, arr}); settleTn(arr); }
     if (Number.isFinite(ts)) { S.skews.push(arr - ts); if (S.skews.length > 200) S.skews.shift(); S.lastTradeTime = ts; }
     S.lastTradeAt = arr; if (!S.firstTradeAt) S.firstTradeAt = arr;
     S.tpsWin.push(arr);
@@ -525,6 +517,24 @@ function onTrade(t, arr) {
   if (role === 'stk' && ba !== sa) {
     if (ba) addLeg(ba, {t: tev, kind: 'stk', sign: 1, rs: p * q, rs0: p * q, tk}, arr);
     if (sa) addLeg(sa, {t: tev, kind: 'stk', sign: -1, rs: p * q, rs0: p * q, tk}, arr);
+  }
+}
+function settleTn(t) {
+  const P_ = S.tnPend || (S.tnPend = []); if (!P_.length) return;
+  let maxOld = -Infinity; for (const x of P_) if (t - x.arr > 2000 && x.nr > maxOld) maxOld = x.nr;
+  if (maxOld === -Infinity) return;
+  const ready = P_.filter(x => x.nr <= maxOld).sort((a, b) => a.nr - b.nr);
+  S.tnPend = P_.filter(x => x.nr > maxOld);
+  const tk = roles().main;
+  for (const x of ready) {
+    const ln = S.lastNum[tk];
+    if (ln === undefined) { S.lastNum[tk] = x.nr; continue; }
+    const d = x.nr - ln;
+    if (d <= 0) { S.dupTotal++; continue; }
+    if (d <= 50) S.steps[d] = (S.steps[d] || 0) + 1;
+    const step = stepOf();
+    if (d > step && step > 0) { const miss = Math.round(d / step) - 1; if (miss > 0) { S.gapsTotal += miss; S.gapTimes.push(t); } }
+    S.lastNum[tk] = x.nr;
   }
 }
 function stepOf() { let best = 1, bc = 0; for (const [d, c] of Object.entries(S.steps)) if (c > bc) { bc = c; best = +d; } return best; }
@@ -749,13 +759,15 @@ function onCandles(d, snap) {
 
 /* ============================== integrity ============================== */
 function integrity(t) {
+  settleTn(t);
   const r = [], P_ = P();
   const live = S.mode === 'live', mc = S.conns.main;
   if (S.mode === 'off') r.push('desconectado');
   if (live && (!mc || mc.state !== 'aberta')) r.push('conexão principal ' + (mc ? mc.state : 'ausente'));
   const ced = S.sys && S.sys.cedro_status;
   if (!S.sys) r.push('status da Cedro ainda não recebido'); else if (String(ced).toLowerCase() !== 'connected') r.push('Cedro: ' + ced);
-  const tkS = S.sys && S.sys.tickers_status && S.sys.tickers_status[roles().main];
+  let tkS = S.sys && S.sys.tickers_status && S.sys.tickers_status[roles().main];
+  if (tkS && typeof tkS === 'object') tkS = tkS.status ?? tkS.state ?? tkS.phase ?? JSON.stringify(tkS);
   const phase = S.asset ? S.asset.status : null;
   if (phase && phase !== 'active') r.push('fase do ativo: ' + phase);
   if (tkS && !/^active$/i.test(tkS)) r.push('ativo no servidor: ' + tkS);
