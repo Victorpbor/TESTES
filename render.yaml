@@ -1,0 +1,17 @@
+# Render: plano pago (o gratuito desliga quando ninguém acessa e perde a conexão com a Cedro)
+services:
+  - type: web
+    name: painel-win
+    runtime: docker
+    region: virginia
+    plan: starter
+    healthCheckPath: /saude
+    envVars:
+      - key: PAINEL_SENHA
+        sync: false
+      - key: DATA_DIR
+        value: /data
+    disk:
+      name: painel-dados
+      mountPath: /data
+      sizeGB: 1

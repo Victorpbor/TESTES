@@ -1,0 +1,1189 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel WIN · Microestrutura · tempo real</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#0E1216;--card:#151B21;--line:#262E36;--line2:#1E252C;--ink:#E8EDF2;--mut:#9AA7B4;--soft:#C9D2DB;--buy:#7FD0FF;--sell:#F2832E;--ok:#5BD1B9;--warn:#FFC94D;--grid:#3A4650}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.35 'IBM Plex Sans',system-ui,sans-serif}
+a{color:var(--buy)}
+.wrap{max-width:1600px;margin:0 auto;padding:14px 16px 18px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.ttl{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+.sub{font-size:11px;color:var(--mut)}
+.hd{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.num{font-family:'IBM Plex Mono',ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;width:100%}
+th{font-weight:500;color:var(--mut);text-align:left;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid var(--line2);font-size:12.5px;vertical-align:middle;white-space:nowrap}
+.r{text-align:right}
+.scroll{overflow-x:auto}
+.buy{color:var(--buy)}.sell{color:var(--sell)}.ok{color:var(--ok)}.warn{color:var(--warn)}.mut{color:var(--mut)}
+.b{font-weight:600}
+.box{padding:8px 10px;border:1px solid #2A4A63;border-radius:6px;background:#122230;font-size:12px}
+.box.amber{border-color:#5A4A1E;background:#2A2410}
+.cols{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch}
+.col{flex:1 1 440px;display:flex;flex-direction:column;gap:12px}
+.strip{display:flex;flex-wrap:wrap;align-items:stretch;gap:4px 8px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.kv{display:flex;flex-direction:column;gap:1px;padding:3px 10px}
+.kv span:first-child{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.kv span:last-child{font-size:12.5px}
+.kv.bad span:last-child{color:var(--sell);font-weight:600}
+.dot{width:10px;height:10px;border-radius:999px;display:inline-block}
+.bar{flex:1 1 auto;height:10px;border-radius:5px;background:var(--line);position:relative;overflow:hidden}
+.bar>i{display:block;height:100%}
+.row{display:flex;align-items:center;gap:10px}
+.lbl{font-size:11px;color:var(--mut);min-width:128px}
+.ev{display:flex;gap:10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line2);flex-wrap:wrap}
+.tag{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--grid);border-radius:4px;padding:1px 6px;min-width:84px;text-align:center}
+input,select,button,textarea{font:inherit;color:var(--ink);background:#0B0F13;border:1px solid var(--line);border-radius:6px;padding:7px 9px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--buy);outline-offset:1px}
+button{cursor:pointer;background:#1C2731;border-color:#2A4A63;font-weight:500}
+button.pri{background:#1F4E6E;border-color:#3B7BA6}
+button:disabled{opacity:.45;cursor:default}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--mut)}
+.form{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:flex-end}
+details>summary{cursor:pointer;color:var(--soft);font-size:12px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 12px}
+pre{margin:0;font:11px/1.4 'IBM Plex Mono',monospace;color:var(--soft);white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto;background:#0B0F13;border:1px solid var(--line);border-radius:6px;padding:8px}
+.pill{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;border-radius:999px;padding:4px 10px;border:1px solid}
+#banner{display:none;padding:10px 14px;border-radius:8px;border:1px solid #5A2A1E;background:#2A1510;color:#FFB59A;font-size:12.5px}
+body.nosig #banner{display:block}
+body.nosig .sig{filter:grayscale(1);opacity:.5}
+.m3off{filter:grayscale(1);opacity:.5}
+.empty{color:var(--mut);font-size:12px;padding:6px 0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:700px){
+.wrap{padding:8px 8px 14px;gap:8px}
+.card{padding:10px 10px}
+.col{flex-basis:100%}
+.lbl{min-width:96px}
+.kv{padding:3px 6px}
+.tag{min-width:64px}
+.row svg{width:120px}
+input,select,textarea{font-size:16px}
+.form>label.f{flex:1 1 140px}
+.form>label.f input,.form>label.f select{width:100%}
+td{padding:5px 6px;font-size:12px}th{padding:4px 6px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px">
+  <div style="display:flex;flex-direction:column;gap:2px">
+    <div style="font-size:15px;font-weight:600;letter-spacing:.06em;text-transform:uppercase">Painel WIN · Microestrutura</div>
+    <div style="font-size:11.5px;color:var(--mut)"><span id="hTk">—</span> · <span id="hDate">—</span> · <span class="num" id="hClock">—</span> · fonte Cedro/Bleu WebSocket</div>
+  </div>
+  <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
+    <div class="num" id="hPx" style="font-size:32px;font-weight:600;line-height:1;color:var(--buy)">—</div>
+    <div style="display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--mut)">
+      <div id="hL1">aguardando dados</div>
+      <div id="hL2"></div>
+    </div>
+  </div>
+  <div><span class="pill" id="hMode" style="color:var(--mut);border-color:var(--grid)">desconectado</span></div>
+</header>
+
+<section class="card" aria-label="Conexão">
+  <div class="hd"><div class="ttl">Conexão</div><div class="sub" id="connSub">a chave fica só na memória desta aba: não é salva em lugar nenhum e some quando a aba fecha</div></div>
+  <form class="form" id="fConn" autocomplete="off">
+    <label class="f" id="lUrl" style="flex:2 1 300px">Endereço WebSocket<input id="cUrl" spellcheck="false"></label>
+    <label class="f" id="lPass" style="flex:1 1 200px;display:none">Senha do painel<input id="cPass" type="password" autocomplete="current-password" spellcheck="false"></label>
+    <label class="f" style="flex:1 1 200px"><span id="lKeyTxt">Chave</span><input id="cKey" type="password" autocomplete="off" spellcheck="false" placeholder="cole a chave aqui"></label>
+    <label class="f" style="flex:0 1 110px">Contrato<input id="cMain" spellcheck="false"></label>
+    <label class="f" style="flex:0 1 110px">Próximo (rolagem)<input id="cNext" spellcheck="false"></label>
+    <label class="f" style="flex:0 1 110px">IND cheio<input id="cInd" spellcheck="false"></label>
+    <label class="f" style="flex:2 1 260px">Cesta (arbitragem)<input id="cBasket" spellcheck="false"></label>
+    <label class="f" style="flex:0 1 190px">Ativos auxiliares<select id="cMode"><option value="multi">uma conexão por ativo</option><option value="single">tudo na mesma conexão (se o servidor aceitar)</option><option value="off">desligados</option></select></label>
+    <button class="pri" id="bConn" type="submit">Conectar</button>
+    <button id="bDisc" type="button" disabled>Desconectar</button>
+  </form>
+  <div class="form">
+    <button id="bRec" type="button">Gravar mensagens</button>
+    <button id="bRecDl" type="button" disabled>Baixar gravação</button>
+    <label class="f">Reproduzir gravação (.jsonl)<input id="fReplay" type="file" accept=".jsonl,.txt,.json"></label>
+    <label class="f">Velocidade<select id="rSpeed"><option value="1">1×</option><option value="10">10×</option><option value="100">100×</option><option value="0">máxima</option></select></label>
+    <span class="sub" id="connInfo"></span>
+  </div>
+</section>
+
+<div id="banner"></div>
+
+<section class="strip" aria-label="Integridade do feed" id="integ"></section>
+
+<div class="cols">
+  <section class="card col sig" style="gap:8px" aria-label="Referência">
+    <div class="hd"><div class="ttl">Referência · preço, VWAP e CVD por classe</div><div class="sub">1 min · contexto, não sinal</div></div>
+    <div id="chartPx"></div>
+    <div class="hd"><div class="sub" id="cvdTitle">CVD por classe · contratos WIN-eq, ótica do agressor</div>
+      <div style="display:flex;gap:12px;font-size:10.5px;color:var(--mut);flex-wrap:wrap">
+        <span><span style="width:12px;height:3px;background:var(--buy);display:inline-block;vertical-align:middle"></span> Institucional (líquido)</span>
+        <span><span style="width:12px;height:3px;background:var(--sell);display:inline-block;vertical-align:middle"></span> Varejo via RLP</span>
+        <span><span style="width:12px;height:3px;background:#6B7785;display:inline-block;vertical-align:middle"></span> Varejo lit</span>
+      </div></div>
+    <div id="chartCvd"></div>
+    <div class="sub" id="cvdNote"></div>
+  </section>
+
+  <div class="col">
+    <section class="card sig" aria-label="Módulo 1">
+      <div class="hd"><div class="ttl">1 · Loop RLP → hedge</div><div class="sub">estoque do RLP por corretora · hedge esperado · atraso medido</div></div>
+      <div id="m1"></div>
+    </section>
+    <section class="card sig" aria-label="Módulo 2">
+      <div class="hd"><div class="ttl">2 · Fluxo direcional líquido</div><div class="sub">agressão − arb cesta/índice − rolagem · WIN-eq · desde <span id="m2since">—</span></div></div>
+      <div id="m2"></div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card sig" aria-label="Módulo 3" id="m3card">
+      <div class="hd"><div class="ttl">3 · Mapa de MMs · vácuo de liquidez</div><div class="sub">fingerprint por código no book · presença no top-5</div></div>
+      <div id="m3"></div>
+    </section>
+    <section class="card sig" aria-label="Módulo 4">
+      <div class="hd"><div class="ttl">4 · Fluxo em tempo de evento</div><div class="sub">Hawkes por lado · razão de ramificação · ACD(1,1)</div></div>
+      <div id="m4"></div>
+    </section>
+  </div>
+</div>
+
+<section class="card sig" aria-label="Eventos">
+  <div class="hd"><div class="ttl">Eventos · últimos 10 min</div><div class="sub">só o que os quatro módulos detectam</div></div>
+  <div id="evs"></div>
+</section>
+
+<section class="card">
+  <details>
+    <summary>Parâmetros, nomes de corretoras e histórico</summary>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+      <div class="grid2" id="params"></div>
+      <div class="grid2">
+        <label class="f">Nomes (código=nome, um por linha)<textarea id="pNames" rows="8" spellcheck="false"></textarea></label>
+        <label class="f">Códigos de varejo (separados por vírgula)<textarea id="pVarejo" rows="3" spellcheck="false"></textarea></label>
+      </div>
+      <div class="form">
+        <button id="bSave" type="button">Salvar parâmetros</button>
+        <button id="bHistDl" type="button">Exportar histórico</button>
+        <label class="f">Importar histórico<input id="fHist" type="file" accept=".json"></label>
+        <button id="bHistClr" type="button">Apagar histórico</button>
+        <span class="sub" id="histInfo"></span>
+      </div>
+    </div>
+  </details>
+</section>
+
+<section class="card">
+  <details>
+    <summary>Como cada número é calculado (e o que não dá para calcular)</summary>
+    <div style="font-size:12.5px;color:var(--soft);line-height:1.55;display:flex;flex-direction:column;gap:6px;margin-top:8px;max-width:1100px">
+      <div><b>Integridade.</b> A página fica cinza, sem sinal, quando: a conexão cai; a Cedro não está "Connected"; o ativo não está "active"; chegou negócio com <span class="num">is_replay</span> no último minuto; faltou <span class="num">trade_number</span> no último minuto; o atraso mediano (chegada − hora do negócio) passa do limite; ou o feed fica parado além do limite com o ativo aberto. O atraso mistura latência e diferença de relógio: o navegador não consegue medir NTP sozinho.</div>
+      <div><b>1 · RLP.</b> Estoque por código = saldo <span class="num">rlp_balance</span> do resumo no momento da assinatura, somado aos negócios tipo 5 (RLP comprou, +) e 6 (RLP vendeu, −). Quando o estoque passa do limiar, o hedge esperado é o lado oposto, em IND = estoque ÷ 5. Hedge detectado = agressão do mesmo código no lado oposto (WIN, IND ou próximo vencimento) somando pelo menos a fração configurada. O atraso esperado é a mediana dos atrasos observados (hoje + pregões guardados neste navegador); sem observações, aparece "sem histórico".</div>
+      <div><b>2 · Fluxo líquido.</b> Bruto = agressão do código em WIN + IND×5. Rolagem = perna agressora no vencimento atual casada com perna oposta do mesmo código no próximo, dentro da janela. Arb = perna agressora no índice casada com R$ oposto do mesmo código nas ações da cesta dentro da janela. A cesta assinada é só uma parte do Ibovespa, então a remoção de arb tende a ficar abaixo da real. Conta desde que o painel abriu, porque o feed não manda os negócios anteriores.</div>
+      <div><b>3 · MMs.</b> Por código, a partir das mensagens do book com corretora: cancelamento = saídas do book sem negócio do mesmo código no mesmo preço em até 300 ms; ordem/negócio = (inclusões + alterações) ÷ negócios do código; lote típico = mediana dos lotes incluídos. MM/HFT = passa dos limites de cancelamento, ordem/negócio e presença nos dois lados. Vácuo = profundidade top-5 caiu pela fração configurada em 60 s e pelo menos N MMs saíram do top-5.</div>
+      <div><b>4 · Tempo de evento.</b> Hawkes univariado com núcleo exponencial por lado, ajustado por máxima verossimilhança nos últimos 10 min a cada 15 s. Razão de ramificação = α/β. ACD(1,1) exponencial nas durações entre negócios. Se o <span class="num">trade_date</span> vier sem milissegundos, os tempos usados são os de chegada na sua máquina, e isso aparece na faixa de integridade.</div>
+    </div>
+  </details>
+</section>
+
+<section class="card">
+  <details>
+    <summary>Mensagens brutas (para conferir os campos no primeiro pregão)</summary>
+    <div id="dbg" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div>
+  </details>
+</section>
+
+</div>
+
+<script>
+{
+/* ============================== util ============================== */
+const $ = id => document.getElementById(id);
+const h = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf0 = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 0});
+const nf1 = new Intl.NumberFormat('pt-BR', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+const nf2 = new Intl.NumberFormat('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const f0 = v => Number.isFinite(v) ? nf0.format(v) : '—';
+const fs0 = v => Number.isFinite(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + nf0.format(Math.abs(v)) : '—';
+const f1 = v => Number.isFinite(v) ? nf1.format(v) : '—';
+const f2 = v => Number.isFinite(v) ? nf2.format(v) : '—';
+const fpx = v => Number.isFinite(v) ? nf0.format(v) : '—';
+const sgnCls = v => v > 0 ? 'buy' : v < 0 ? 'sell' : 'mut';
+const TZ = 'America/Sao_Paulo';
+const dtfT = new Intl.DateTimeFormat('pt-BR', {timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false});
+const dtfHM = new Intl.DateTimeFormat('pt-BR', {timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false});
+const dtfD = new Intl.DateTimeFormat('pt-BR', {timeZone: TZ, weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric'});
+const dtfKey = new Intl.DateTimeFormat('en-CA', {timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit'});
+const tHMS = ms => dtfT.format(new Date(ms));
+const tHMSm = ms => tHMS(ms) + '.' + String(Math.floor(((ms % 1000) + 1000) % 1000)).padStart(3, '0');
+const tHM = ms => dtfHM.format(new Date(ms));
+const dayKey = ms => dtfKey.format(new Date(ms));
+const spMinutes = ms => { const p = dtfHM.format(new Date(ms)).split(':'); return (+p[0]) * 60 + (+p[1]); };
+const median = a => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const quantile = (a, q) => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
+const num = v => { const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
+const ag = v => v === null || v === undefined || v === '' ? '' : String(v).trim().replace(/^0+(?=\d)/, '');
+
+/* ============================== config ============================== */
+const CFG_KEY = 'painelwin.cfg.v1', HIST_KEY = 'painelwin.hist.v1';
+const PDEF = [
+  ['limiarRLP', 'Limiar estoque RLP (WIN)', 300],
+  ['hedgeFrac', 'Fração do estoque p/ hedge detectado', 0.5],
+  ['hedgeTimeout', 'Tempo máx. esperando hedge (s)', 120],
+  ['winRoll', 'Janela rolagem (s)', 2],
+  ['winArb', 'Janela arbitragem (s)', 3],
+  ['arbMinRs', 'Arb: R$ mínimo na cesta por episódio', 2000000],
+  ['mmCancel', 'MM: cancelamento mínimo (0–1)', 0.85],
+  ['mmOrdTrade', 'MM: ordem/negócio mínimo', 10],
+  ['mmPresence', 'MM: presença mínima nos dois lados (0–1)', 0.5],
+  ['mmMinMsgs', 'MM: mínimo de mensagens no book', 200],
+  ['vacDrop', 'Vácuo: queda de profundidade (0–1)', 0.5],
+  ['vacMinMM', 'Vácuo: MMs que saíram (mín.)', 2],
+  ['branchCrit', 'Ramificação crítica', 0.95],
+  ['skewMaxMs', 'Atraso máx. com hora em ms (ms)', 500],
+  ['skewMaxSec', 'Atraso máx. com hora em segundos (ms)', 1500],
+  ['staleMs', 'Feed parado máx. (ms)', 10000],
+  ['printPct', 'Print grande: percentil do lote', 99.5],
+  ['sweepMs', 'Sweep: janela (ms)', 50],
+  ['sweepLevels', 'Sweep: níveis de preço cruzados', 3],
+  ['winTick', 'Tick do WIN (pontos)', 5],
+  ['winPV', 'R$ por ponto WIN', 0.2],
+];
+const DEF = {
+  url: 'wss://cedro-api.bleu.com.br/v1/ws', main: 'WINZ26', next: 'WING27', ind: 'INDZ26',
+  basket: 'PETR4, VALE3, ITUB4, BBDC4, B3SA3', mode: 'multi',
+  names: '3=XP\n308=Clear\n85=BTG\n120=Genial\n16=J.P. Morgan\n13=Merrill\n114=Itaú\n72=Bradesco',
+  varejo: '3, 308', p: Object.fromEntries(PDEF.map(d => [d[0], d[2]])),
+};
+let CFG = JSON.parse(JSON.stringify(DEF));
+try { const s = JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); if (s) CFG = {...CFG, ...s, p: {...DEF.p, ...(s.p || {})}}; } catch (e) {}
+const P = () => CFG.p;
+let NAMES = {}, VAREJO = new Set();
+function parseLists() {
+  NAMES = {};
+  for (const line of String(CFG.names).split(/\n/)) { const m = line.split('='); if (m.length >= 2 && ag(m[0])) NAMES[ag(m[0])] = m.slice(1).join('=').trim(); }
+  VAREJO = new Set(String(CFG.varejo).split(/[,;\s]+/).map(ag).filter(Boolean));
+}
+parseLists();
+const nm = a => NAMES[a] ? `<span class="b">${h(NAMES[a])}</span> <span class="mut">· ${h(a)}</span>` : `<span class="b">${h(a)}</span>`;
+const nmTxt = a => NAMES[a] ? `${NAMES[a]} (${a})` : `código ${a}`;
+
+/* ============================== history (localStorage, never the key) ============================== */
+let HIST = {sessions: {}};
+try { const s = JSON.parse(localStorage.getItem(HIST_KEY) || 'null'); if (s && s.sessions) HIST = s; } catch (e) {}
+function histDays(exclude) { return Object.keys(HIST.sessions).filter(d => d !== exclude).sort().slice(-20); }
+function saveHist() {
+  if (S.mode !== 'live' || !S.firstTradeAt) return;
+  const k = dayKey(S.firstTradeAt);
+  const brokers = {};
+  for (const [a, b] of S.brk) if (b.msgs >= 20) brokers[a] = {adds: b.adds, edits: b.edits, cancels: b.cancels, trades: b.trades, both: b.both, samples: b.samples, lot: median(b.lots)};
+  const acd = {};
+  for (const [bk, arr] of Object.entries(S.durBuckets)) if (arr.length >= 50) acd[bk] = median(arr);
+  HIST.sessions[k] = {hedge: S.hedgeObs, brokers, acd};
+  const keep = Object.keys(HIST.sessions).sort().slice(-20);
+  for (const d of Object.keys(HIST.sessions)) if (!keep.includes(d)) delete HIST.sessions[d];
+  try { localStorage.setItem(HIST_KEY, JSON.stringify(HIST)); } catch (e) {}
+}
+
+/* ============================== state ============================== */
+let S;
+function freshState(mode) {
+  return {
+    mode, // 'live' | 'replay' | 'off'
+    clock: 0, openedAt: 0, firstTradeAt: 0,
+    conns: {}, errors: [],
+    sys: null, asset: null, sysAt: 0,
+    kinds: {}, lastByKind: {},
+    rtt: NaN, lastMsgMain: 0,
+    // trades / integrity
+    lastNum: {}, steps: {}, gapTimes: [], gapsTotal: 0, dupTotal: 0, replayAt: 0, retroTotal: 0,
+    msRes: null, skews: [], tpsWin: [], lastTradeAt: 0, lastTradeTime: 0,
+    last: NaN, sessHigh: NaN, sessLow: NaN,
+    sizes: [], recent: [], sweepBuf: [],
+    // candles
+    c1: [], cD: [], c1FromTrades: new Map(), candlesErr: '',
+    // summary
+    summary: new Map(), summaryAt: 0, rlpBaseSet: new Set(), rlpMismatch: 0,
+    // module 1
+    rlp: new Map(), hedgeObs: {},
+    // module 2
+    flow: new Map(), legs: new Map(), cvd: {inst: 0, rlp: 0, lit: 0}, cvdSeries: [],
+    // module 3
+    book: {b: [], a: []}, bookSynced: false, bookMsgs: 0, crossedSince: 0, bookBad: false,
+    brk: new Map(), depthHist: [], presHist: [], absentSince: {b: {}, a: {}}, lastVac: {b: 0, a: 0},
+    // module 4
+    ev: {b: [], s: []}, evLast: {b: -1, s: -1}, hawkes: {b: null, s: null}, lamHist: [], durs: [], durBuckets: {}, acd: null, lastEvAll: 0,
+    // periodic
+    nextSec: 0, nextFit: 0, nextCvd: 0, nextSave: 0,
+    events: [], pendEv: new Map(), pendRem: [],
+    rec: null,
+  };
+}
+S = freshState('off');
+const RELAY = !!window.__RELAY, HEADLESS = !!window.__HEADLESS;
+let CLOCK_OFF = 0; // viewer mode: server clock minus this device's clock
+const now = () => S.mode === 'replay' ? S.clock : Date.now() + CLOCK_OFF;
+
+/* ============================== connections ============================== */
+function roles() {
+  const r = {main: CFG.main.trim().toUpperCase()};
+  if (CFG.mode !== 'off') {
+    if (CFG.next.trim()) r.next = CFG.next.trim().toUpperCase();
+    if (CFG.ind.trim()) r.ind = CFG.ind.trim().toUpperCase();
+  }
+  return r;
+}
+function basketList() { return CFG.mode === 'off' ? [] : String(CFG.basket).split(/[,;\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean); }
+function roleOf(tk) {
+  const r = roles();
+  if (tk === r.main) return 'main'; if (tk === r.next) return 'next'; if (tk === r.ind) return 'ind';
+  if (basketList().includes(tk)) return 'stk';
+  return null;
+}
+let KEY = ''; // only in memory
+function buildUrl() {
+  const u = new URL(CFG.url.trim());
+  if (KEY) u.searchParams.set('key', KEY); else u.searchParams.delete('key');
+  return u.toString();
+}
+function plan() {
+  const r = roles(), extra = [r.next, r.ind, ...basketList()].filter(Boolean);
+  const main = [
+    {kind: 'system.status.subscribe', data: {ticker: 'system'}},
+    {kind: 'assets.updated.subscribe', data: {ticker: r.main}},
+    {kind: 'market.summary.subscribe', data: {ticker: r.main}},
+    {kind: 'offerbook.subscribe', data: {ticker: r.main}},
+    {kind: 'raw.trades.subscribe', data: {ticker: r.main}},
+    {kind: 'candles.subscribe', data: {ticker: r.main, period: '1', adjusted: true}},
+    {kind: 'candles.subscribe', data: {ticker: r.main, period: 'D', adjusted: true}},
+  ];
+  const conns = {main: {label: r.main, subs: main}};
+  if (CFG.mode === 'single') for (const tk of extra) main.push({kind: 'raw.trades.subscribe', data: {ticker: tk}});
+  else if (CFG.mode === 'multi') for (const tk of extra) conns['x:' + tk] = {label: tk, subs: [{kind: 'raw.trades.subscribe', data: {ticker: tk}}]};
+  return conns;
+}
+function openConn(id, spec) {
+  const c = S.conns[id] || (S.conns[id] = {id, label: spec.label, subs: spec.subs, ws: null, state: 'idle', tries: 0, lastMsg: 0, lastPing: 0, pingSent: 0, err: '', timer: null});
+  if (S.mode !== 'live') return;
+  let ws;
+  try { ws = new WebSocket(buildUrl()); } catch (e) { c.state = 'erro'; c.err = 'endereço inválido'; return; }
+  c.ws = ws; c.state = 'conectando'; c.err = '';
+  ws.onopen = () => {
+    c.state = 'aberta'; c.tries = 0; c.lastMsg = Date.now(); c.openedAt = Date.now();
+    for (const m of c.subs) ws.send(JSON.stringify(m));
+    if (id === 'main') { S.book = {b: [], a: []}; S.bookSynced = false; S.rlpBaseSet = new Set(); }
+  };
+  ws.onmessage = ev => {
+    const arr = Date.now(); c.lastMsg = arr;
+    let m; try { m = JSON.parse(ev.data); } catch (e) { count('json inválido'); return; }
+    if (S.rec && S.rec.length < 300000) S.rec.push(JSON.stringify({ts: arr, c: id, m}));
+    handle(id, m, arr);
+    if (window.__tap) window.__tap(id, m, arr);
+  };
+  ws.onerror = () => { c.err = c.err || 'erro de rede'; };
+  ws.onclose = ev => {
+    c.ws = null;
+    if (S.mode !== 'live' || c.stop) { c.state = 'fechada'; return; }
+    c.state = 'reconectando';
+    c.err = ev.code === 1006 && !c.openedAt ? 'recusada (chave, endereço ou rede)' : `fechada (código ${ev.code}${ev.reason ? ': ' + ev.reason : ''})`;
+    const wait = Math.min(30000, 1000 * 2 ** Math.min(c.tries++, 5));
+    c.retryAt = Date.now() + wait;
+    c.timer = setTimeout(() => openConn(id, spec), wait);
+  };
+}
+function connect() {
+  disconnect(true);
+  S = freshState('live'); S.openedAt = Date.now(); S.clock = Date.now();
+  for (const [id, spec] of Object.entries(plan())) openConn(id, spec);
+}
+function disconnect(silent) {
+  for (const c of Object.values(S.conns)) { c.stop = true; clearTimeout(c.timer); try { c.ws && c.ws.close(1000); } catch (e) {} }
+  if (!silent) { S.mode = 'off'; }
+}
+function heartbeat() {
+  if (S.mode !== 'live') return;
+  const t = Date.now();
+  for (const c of Object.values(S.conns)) {
+    if (!c.ws || c.ws.readyState !== 1) continue;
+    if (t - c.lastPing > 15000) { c.lastPing = t; c.pingSent = t; try { c.ws.send('{"kind":"ping"}'); } catch (e) {} }
+    if (t - c.lastMsg > 35000) { c.err = 'sem resposta há 35 s'; try { c.ws.close(4000); } catch (e) {} }
+  }
+}
+function count(k) { S.kinds[k] = (S.kinds[k] || 0) + 1; }
+
+/* ============================== message router ============================== */
+function handle(cid, m, arr) {
+  S.clock = arr;
+  const k = m && m.kind || '?'; count(k);
+  if (k !== 'pong') S.lastByKind[k] = m;
+  if (cid === 'main') S.lastMsgMain = arr;
+  switch (k) {
+    case 'pong': { const c = S.conns[cid]; if (c && c.pingSent) { const r = arr - c.pingSent; if (cid === 'main') S.rtt = r; c.rtt = r; c.pingSent = 0; } break; }
+    case 'error': { const c = S.conns[cid]; const msg = (m.message || 'erro') + (c ? ` (${c.label})` : ''); if (c) c.err = m.message || 'erro'; S.errors.push({t: arr, msg}); S.errors = S.errors.slice(-10); break; }
+    case 'system.status.updated': S.sys = m.data; S.sysAt = arr; break;
+    case 'assets.updated.response': { const a = [].concat(m.data || []); const it = a.find(x => String(x.ticker).toUpperCase() === roles().main); if (it) S.asset = it; break; }
+    case 'raw.trades.updated': for (const t of [].concat(m.data || [])) onTrade(t, arr); break;
+    case 'market.summary.updated': onSummary(m.data, arr); break;
+    case 'offerbook.updated': onBook([].concat(m.data || []), arr); break;
+    case 'candles.snapshot': onCandles(m.data, true); break;
+    case 'candles.updated': onCandles(m.data, false); break;
+    case 'candles.error': S.candlesErr = (m.data && m.data.error) || 'erro'; break;
+  }
+  settleRemovals(arr);
+  periodic(arr);
+}
+
+/* ============================== trades ============================== */
+function parseT(s) { const t = Date.parse(s); return Number.isFinite(t) ? t : NaN; }
+function onTrade(t, arr) {
+  const tk = String(t.ticker || '').toUpperCase(), role = roleOf(tk);
+  if (!role) return;
+  const ts = parseT(t.trade_date), q = num(t.quantity), p = num(t.price), type = num(t.trade_type);
+  const ba = ag(t.buy_agent), sa = ag(t.sell_agent), nr = num(t.trade_number);
+  if (role === 'main') {
+    if (S.msRes === null && typeof t.trade_date === 'string') S.msRes = /[T ]\d\d:\d\d:\d\d[.,]\d/.test(t.trade_date);
+    if (t.is_replay) S.replayAt = arr;
+    if (t.is_retroactive) S.retroTotal++;
+    // trade_number continuity
+    const ln = S.lastNum[tk];
+    if (ln !== undefined) {
+      const d = nr - ln;
+      if (d > 0 && d <= 50) S.steps[d] = (S.steps[d] || 0) + 1;
+      const step = stepOf();
+      if (d > step && step > 0) { const miss = Math.round(d / step) - 1; if (miss > 0) { S.gapsTotal += miss; S.gapTimes.push(arr); } }
+      else if (d <= 0) S.dupTotal++;
+    }
+    if (ln === undefined || nr > ln) S.lastNum[tk] = nr;
+    if (Number.isFinite(ts)) { S.skews.push(arr - ts); if (S.skews.length > 200) S.skews.shift(); S.lastTradeTime = ts; }
+    S.lastTradeAt = arr; if (!S.firstTradeAt) S.firstTradeAt = arr;
+    S.tpsWin.push(arr);
+  }
+  if (t.is_retroactive) return; // late prints: integrity only
+  const tev = (S.msRes && Number.isFinite(ts)) ? ts : arr;
+  const aggSign = type === 2 ? 1 : type === 3 ? -1 : 0;
+  const aggAgent = type === 2 ? ba : type === 3 ? sa : '';
+  const fut = role === 'main' || role === 'ind' || role === 'next';
+  const weq = role === 'ind' ? q * 5 : q;
+
+  if (role === 'main') {
+    S.last = p;
+    if (!(p <= S.sessHigh)) S.sessHigh = p; if (!(p >= S.sessLow)) S.sessLow = p;
+    // candle fallback from trades
+    const mk = Math.floor((Number.isFinite(ts) ? ts : arr) / 60000) * 60000;
+    const c = S.c1FromTrades.get(mk);
+    if (c) { c.high = Math.max(c.high, p); c.low = Math.min(c.low, p); c.close = p; c.volume += q; c.pv += p * q; }
+    else { S.c1FromTrades.set(mk, {t: mk, open: p, high: p, low: p, close: p, volume: q, pv: p * q}); if (S.c1FromTrades.size > 600) S.c1FromTrades.delete(S.c1FromTrades.keys().next().value); }
+    S.recent.push({t: arr, p, q, ba, sa}); while (S.recent.length && arr - S.recent[0].t > 3000) S.recent.shift();
+    // participation counts (module 3)
+    for (const a of new Set([ba, sa])) if (a) brk(a).trades++;
+    // big prints
+    S.sizes.push(q); if (S.sizes.length > 5000) S.sizes.shift();
+    if (S.sizes.length >= 500) { const thr = quantile(S.sizes, P().printPct / 100); if (q >= thr && q >= 20) {
+      const lp = S.lastPrint;
+      if (lp && arr - lp.arr < 1000 && lp.agent === aggAgent && lp.sign === aggSign) { lp.q += q; lp.n++; lp.ev.text = `Print grande: ${f0(lp.q)} contratos em ${lp.n} negócios${aggAgent ? ' · agressor ' + nmTxt(aggAgent) : ''} · acima do p${P().printPct} do dia`; }
+      else { addEv(arr, 'Outlier', 'warn', `Print grande: ${f0(q)} contratos a ${fpx(p)}${aggAgent ? ' · agressor ' + nmTxt(aggAgent) : ''} · acima do p${P().printPct} do dia`, {px: p, t: tev}); S.lastPrint = {arr, agent: aggAgent, sign: aggSign, q, n: 1, ev: S.events[0]}; }
+    } }
+    if (aggSign) detectSweep(tev, aggSign, p, aggAgent, arr);
+    // event-time series
+    if (aggSign) pushEvent(aggSign > 0 ? 'b' : 's', tev);
+  }
+  if (fut) {
+    // RLP inventory (main contract only)
+    if (role === 'main' && (type === 5 || type === 6)) {
+      const a = type === 5 ? ba : sa, d = type === 5 ? q : -q;
+      const r = rlp(a); r.inv += d; r.tradeDelta += d; if (r.vals) { r.vals.push({t: arr, v: r.inv}); if (r.vals.length > 200) r.vals.shift(); }
+      S.cvd.rlp += -d;
+      rlpCheck(a, arr);
+    }
+    if (aggSign && aggAgent) {
+      // hedge detection
+      const r = S.rlp.get(aggAgent);
+      if (r && r.state === 'pend' && Math.sign(-r.crossInv) === aggSign && arr >= r.crossAt) {
+        r.hedged += weq;
+        if (r.hedged >= P().hedgeFrac * Math.abs(r.crossInv)) {
+          r.state = 'exec'; r.execAt = arr; const dl = (arr - r.crossAt) / 1000; r.lastDelay = dl;
+          (S.hedgeObs[aggAgent] = S.hedgeObs[aggAgent] || []).push(dl);
+          addEv(arr, 'RLP → hedge', 'buy', `${nmTxt(aggAgent)}: hedge detectado — agrediu ${f0(r.hedged)} WIN-eq ${aggSign > 0 ? 'à compra' : 'à venda'} ${f1(dl)} s após cruzar o limiar${Number.isFinite(r.expDelay) ? ` (esperado ${f1(r.expDelay)} s)` : ''}`);
+        }
+      }
+      if (role !== 'next') {
+        const f = flow(aggAgent); f.gross += aggSign * weq;
+        if (VAREJO.has(aggAgent)) S.cvd.lit += aggSign * weq; else S.cvd.inst += aggSign * weq;
+        addLeg(aggAgent, {t: tev, kind: 'fut', sign: aggSign, rem: weq, rem0: weq, per: role === 'ind' ? p / 5 : p * P().winPV, px: p, tk, role}, arr);
+      }
+    }
+    if (role === 'next') {
+      if (ba) addLeg(ba, {t: tev, kind: 'next', sign: 1, rem: q, rem0: q}, arr);
+      if (sa && sa !== ba) addLeg(sa, {t: tev, kind: 'next', sign: -1, rem: q, rem0: q}, arr);
+    }
+  }
+  if (role === 'stk' && ba !== sa) {
+    if (ba) addLeg(ba, {t: tev, kind: 'stk', sign: 1, rs: p * q, rs0: p * q, tk}, arr);
+    if (sa) addLeg(sa, {t: tev, kind: 'stk', sign: -1, rs: p * q, rs0: p * q, tk}, arr);
+  }
+}
+function stepOf() { let best = 1, bc = 0; for (const [d, c] of Object.entries(S.steps)) if (c > bc) { bc = c; best = +d; } return best; }
+function detectSweep(tev, sign, p, a, arr) {
+  const b = S.sweepBuf; b.push({t: tev, sign, p, a});
+  while (b.length && tev - b[0].t > P().sweepMs) b.shift();
+  const same = b.filter(x => x.sign === sign);
+  const lv = new Set(same.map(x => x.p)).size;
+  if (same.length >= 5 && lv >= P().sweepLevels && (!S.lastSweep || arr - S.lastSweep > 3000)) {
+    S.lastSweep = arr;
+    addEv(arr, 'Outlier', 'warn', `Sweep ${sign > 0 ? 'compra' : 'venda'}: ${same.length} negócios em ${P().sweepMs} ms cruzando ${lv} níveis${a ? ' · agressor ' + nmTxt(a) : ''}`, {px: p, t: tev, sweep: sign});
+    b.length = 0;
+  }
+}
+
+/* ============================== module 1: RLP ============================== */
+function rlp(a) { let r = S.rlp.get(a); if (!r) S.rlp.set(a, r = {a, inv: 0, tradeDelta: 0, state: 'idle', crossAt: 0, crossInv: 0, hedged: 0, lastDelay: NaN, expDelay: NaN}); return r; }
+function expDelayOf(a) {
+  const obs = [...(S.hedgeObs[a] || [])];
+  for (const d of histDays(S.firstTradeAt ? dayKey(S.firstTradeAt) : '')) obs.push(...((HIST.sessions[d].hedge || {})[a] || []));
+  return {med: median(obs), n: obs.length};
+}
+function rlpCheck(a, t) {
+  const r = rlp(a), L = P().limiarRLP;
+  if (r.state !== 'pend' && Math.abs(r.inv) >= L && (r.state === 'idle' || Math.sign(r.inv) !== Math.sign(r.crossInv))) {
+    r.state = 'pend'; r.crossAt = t; r.crossInv = r.inv; r.hedged = 0;
+    const e = expDelayOf(a); r.expDelay = e.med;
+    addEv(t, 'RLP → hedge', 'buy', `${nmTxt(a)}: estoque RLP cruzou ${fs0(r.inv)} → hedge ${r.inv < 0 ? 'COMPRA' : 'VENDA'} ≈ ${f0(Math.abs(r.inv) / 5)} IND esperado${Number.isFinite(e.med) ? ` em ~${f1(e.med)} s (n=${e.n})` : ' (sem histórico de atraso)'}`);
+  }
+  if ((r.state === 'exec' || r.state === 'none') && Math.abs(r.inv) < L / 2) r.state = 'idle';
+}
+function rlpTimeouts(t) {
+  for (const r of S.rlp.values()) if (r.state === 'pend') {
+    const lim = Math.max(P().hedgeTimeout, Number.isFinite(r.expDelay) ? 3 * r.expDelay : 0) * 1000;
+    if (t - r.crossAt > lim) { r.state = 'none'; addEv(t, 'RLP → hedge', 'mut', `${nmTxt(r.a)}: nenhum hedge visível em ${f0(lim / 1000)} s (pode ter hedgeado fora do WIN/IND ou internamente)`); }
+  }
+}
+
+/* ============================== summary ============================== */
+function onSummary(d, arr) {
+  if (!d) return;
+  const tk = String(d.ticker || '').toUpperCase(); if (tk && tk !== roles().main) return;
+  S.summaryAt = arr;
+  for (const x of [].concat(d.summary || [])) {
+    const a = ag(x.agent); if (!a) continue;
+    S.summary.set(a, x);
+    const rb = num(x.rlp_balance), r = rlp(a);
+    if (!S.rlpBaseSet.has(a)) { S.rlpBaseSet.add(a); r.inv = rb; r.base = rb; r.tradeDelta = 0; r.vals = [{t: arr, v: rb}]; rlpCheck(a, arr); }
+    else {
+      r.vals = (r.vals || []).filter(z => arr - z.t <= 10000); r.vals.push({t: arr, v: r.base + r.tradeDelta});
+      if (!r.vals.some(z => Math.abs(z.v - rb) < 0.5)) { S.rlpMismatch++; r.mismatch = (r.mismatch || 0) + 1; r.base = rb - r.tradeDelta; r.inv = rb; r.vals.push({t: arr, v: rb}); rlpCheck(a, arr); }
+    }
+  }
+}
+function sessionVwap() {
+  let pv = 0, v = 0;
+  for (const x of S.summary.values()) { const w = num(x.buy_quantity) + num(x.sell_quantity), p = num(x.vwap); if (w > 0 && p > 0) { pv += p * w; v += w; } }
+  return v > 0 ? pv / v : NaN;
+}
+
+/* ============================== module 2: legs / arb / roll ============================== */
+function flow(a) { let f = S.flow.get(a); if (!f) S.flow.set(a, f = {a, gross: 0, arb: 0, roll: 0}); return f; }
+const sizeOk = (x, y) => Math.min(x, y) / Math.max(x, y, 1e-9) >= 0.5;
+function netStk(legs, t, extra) { let n = extra || 0; for (const c of legs) if (c.kind === 'stk' && Math.abs(t - c.t) <= P().winArb * 1000) n += c.sign * c.rs0; return n; }
+function addLeg(a, L, arr) {
+  const W = Math.max(P().winRoll, P().winArb) * 1000 + 500;
+  let legs = S.legs.get(a); if (!legs) S.legs.set(a, legs = []);
+  while (legs.length && L.t - legs[0].t > W) legs.shift();
+  const f = flow(a);
+  if (L.kind === 'fut') {
+    for (const c of legs) { if (L.rem <= 0) break; if (c.kind === 'next' && c.sign === -L.sign && c.rem > 0 && sizeOk(L.rem0, c.rem0) && Math.abs(L.t - c.t) <= P().winRoll * 1000) { const m = Math.min(L.rem, c.rem); L.rem -= m; c.rem -= m; f.roll += L.sign * m; rollEv(a, L.sign, m, arr); } }
+    const ns = netStk(legs, L.t);
+    if (Math.sign(ns) === -L.sign && Math.abs(ns) >= P().arbMinRs) for (const c of legs) { if (L.rem <= 0) break; if (c.kind === 'stk' && c.sign === -L.sign && c.rs > 0 && Math.abs(L.t - c.t) <= P().winArb * 1000) { const mRs = Math.min(L.rem * L.per, c.rs), mW = mRs / L.per; L.rem -= mW; c.rs -= mRs; f.arb += L.sign * mW; arbEv(a, L.sign, mW, mRs, arr); } }
+  } else if (L.kind === 'next') {
+    for (const c of legs) { if (L.rem <= 0) break; if (c.kind === 'fut' && c.sign === -L.sign && c.rem > 0 && sizeOk(L.rem0, c.rem0) && Math.abs(L.t - c.t) <= P().winRoll * 1000) { const m = Math.min(L.rem, c.rem); L.rem -= m; c.rem -= m; f.roll += c.sign * m; rollEv(a, c.sign, m, arr); } }
+  } else if (L.kind === 'stk') {
+    const ns = netStk(legs, L.t, L.sign * L.rs0);
+    if (Math.sign(ns) === L.sign && Math.abs(ns) >= P().arbMinRs) for (const c of legs) { if (L.rs <= 0) break; if (c.kind === 'fut' && c.sign === -L.sign && c.rem > 0 && Math.abs(L.t - c.t) <= P().winArb * 1000) { const mRs = Math.min(L.rs, c.rem * c.per), mW = mRs / c.per; L.rs -= mRs; c.rem -= mW; f.arb += c.sign * mW; arbEv(a, c.sign, mW, mRs, arr); } }
+  }
+  legs.push(L);
+}
+function rollEv(a, sign, m, t) { const k = 'roll:' + a, e = S.pendEv.get(k) || {q: 0, t0: t}; e.q += m; e.sign = sign; e.t = t; S.pendEv.set(k, e); }
+function arbEv(a, sign, w, rs, t) { const k = 'arb:' + a, e = S.pendEv.get(k) || {q: 0, rs: 0, t0: t}; e.q += w; e.rs += rs; e.sign = sign; e.t = t; S.pendEv.set(k, e); }
+function flushPendEv(t) {
+  for (const [k, e] of S.pendEv) if (t - e.t > 2500) {
+    const a = k.split(':')[1];
+    if (k.startsWith('roll:')) addEv(e.t, 'Roll', 'mut', `${nmTxt(a)}: ${e.sign > 0 ? 'comprou' : 'vendeu'} ${f0(e.q)} no vencimento atual e fez o oposto no próximo → rolagem, removida`);
+    else addEv(e.t, 'Arb', 'mut', `${nmTxt(a)}: ${e.sign > 0 ? 'comprou índice e vendeu' : 'vendeu índice e comprou'} cesta ≈ R$ ${f2(e.rs / 1e6)} mi em ${f1((e.t - e.t0) / 1000)} s → ${f0(e.q)} WIN-eq removidos`);
+    S.pendEv.delete(k);
+  }
+}
+
+/* ============================== module 3: book ============================== */
+function brk(a) { let b = S.brk.get(a); if (!b) S.brk.set(a, b = {a, adds: 0, edits: 0, dels: 0, cancels: 0, fills: 0, trades: 0, msgs: 0, lots: [], both: 0, samples: 0, inB: 0, inA: 0}); return b; }
+function filled(e, t0) { return S.recent.some(x => Math.abs(x.t - t0) <= 300 && x.p === e.price && (x.ba === e.broker || x.sa === e.broker)); }
+function settleRemovals(t, all) {
+  const q = S.pendRem;
+  while (q.length && (all || t - q[0].t > 300)) { const r = q.shift(), b = brk(r.e.broker); if (filled(r.e, r.t)) b.fills++; else if (!r.edit) b.cancels++; }
+}
+function onBook(items, arr) {
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i], act = num(it.action), side = num(it.side) === 1 ? 'a' : 'b', pos = Math.max(1, num(it.position)) - 1;
+    const tk = String(it.ticker || roles().main).toUpperCase(); if (tk !== roles().main) continue;
+    const L = S.book[side]; S.bookMsgs++;
+    const e = {price: num(it.price), qty: num(it.quantity), broker: ag(it.broker)};
+    if (act === 0) { L.splice(Math.min(pos, L.length), 0, e); const b = brk(e.broker); b.adds++; b.msgs++; b.lots.push(e.qty); if (b.lots.length > 400) b.lots.shift(); }
+    else if (act === 1) {
+      const old = L[pos];
+      if (old) { const b = brk(old.broker); b.edits++; b.msgs++; if (e.qty < old.qty && e.price === old.price) S.pendRem.push({t: arr, e: old, edit: true}); L[pos] = {price: e.price || old.price, qty: e.qty, broker: e.broker || old.broker}; }
+      else { L[pos] = e; }
+    }
+    else if (act === 2) { const old = L[pos]; if (old) { const b = brk(old.broker); b.dels++; b.msgs++; S.pendRem.push({t: arr, e: old}); L.splice(pos, 1); } }
+    else if (act === 3) { const cut = L.splice(pos); for (const old of cut) { const b = brk(old.broker); b.dels++; b.msgs++; S.pendRem.push({t: arr, e: old}); } }
+    else if (act === 4) {
+      if (i < items.length - 1) { S.book = {b: [], a: []}; S.bookSynced = false; }
+      else S.bookSynced = true;
+    }
+  }
+  if (!S.bookSynced && (S.book.b.length || S.book.a.length)) S.bookSynced = 'parcial';
+  const bb = S.book.b[0], ba = S.book.a[0];
+  if (bb && ba && bb.price >= ba.price) { if (!S.crossedSince) S.crossedSince = arr; } else S.crossedSince = 0;
+  S.bookBad = S.crossedSince && arr - S.crossedSince > 2000;
+}
+function topLevels(L, n) { const out = [], seen = []; for (const e of L) { if (!seen.includes(e.price)) { if (seen.length >= n) break; seen.push(e.price); } out.push(e); } return out; }
+function isMM(a) {
+  const b = S.brk.get(a); let adds = 0, edits = 0, cancels = 0, trades = 0, both = 0, samples = 0, msgs = 0;
+  if (b) ({adds, edits, cancels, trades, both, samples, msgs} = b);
+  let hn = 0;
+  for (const d of histDays(S.firstTradeAt ? dayKey(S.firstTradeAt) : '')) { const x = (HIST.sessions[d].brokers || {})[a]; if (x) { adds += x.adds; edits += x.edits; cancels += x.cancels; trades += x.trades; both += x.both; samples += x.samples; msgs += x.adds + x.edits; hn++; } }
+  const cr = adds ? cancels / adds : 0, ot = (adds + edits) / Math.max(1, trades), pr = samples ? both / samples : 0;
+  return {mm: msgs >= P().mmMinMsgs && cr >= P().mmCancel && ot >= P().mmOrdTrade && pr >= P().mmPresence, cr, ot, pr, hn, hft: cr >= 0.93 && ot >= 30};
+}
+function sampleBook(t) {
+  const tb = topLevels(S.book.b, 5), ta = topLevels(S.book.a, 5);
+  const db = tb.reduce((s, e) => s + e.qty, 0), da = ta.reduce((s, e) => s + e.qty, 0);
+  const pb = new Set(tb.map(e => e.broker)), pa = new Set(ta.map(e => e.broker));
+  S.depthHist.push({t, b: db, a: da}); while (S.depthHist.length && t - S.depthHist[0].t > 130000) S.depthHist.shift();
+  S.presHist.push({t, b: pb, a: pa}); while (S.presHist.length && t - S.presHist[0].t > 70000) S.presHist.shift();
+  for (const b of S.brk.values()) { if (b.msgs < 5) continue; b.samples++; const ib = pb.has(b.a), ia = pa.has(b.a); if (ib) b.inB++; if (ia) b.inA++; if (ib && ia) b.both++; }
+  for (const [side, set] of [['b', pb], ['a', pa]]) {
+    for (const b of S.brk.values()) { if (set.has(b.a)) delete S.absentSince[side][b.a]; else if (!S.absentSince[side][b.a]) S.absentSince[side][b.a] = t; }
+  }
+  // vacuum
+  if (S.bookSynced && !S.bookBad) {
+    const ago = S.depthHist.find(x => t - x.t <= 61000 && t - x.t >= 55000), pago = S.presHist.find(x => t - x.t <= 61000 && t - x.t >= 55000);
+    if (ago && pago) for (const [side, d, set, nmS] of [['a', da, pa, 'ASK'], ['b', db, pb, 'BID']]) {
+      const before = ago[side]; if (!(before > 0)) continue;
+      const drop = 1 - d / before;
+      const left = [...pago[side]].filter(a => !set.has(a) && isMM(a).mm);
+      if (drop >= P().vacDrop && left.length >= P().vacMinMM && t - S.lastVac[side] > 30000) {
+        S.lastVac[side] = t; S.vac = {side, t, drop, left: left.length, before, d};
+        addEv(t, 'Vácuo', 'warn', `${left.length} MMs fora do top-5 ${nmS} · profundidade ${f0(before)} → ${f0(d)} contratos (−${f0(drop * 100)}%)`);
+      }
+    }
+  }
+}
+
+/* ============================== module 4: Hawkes + ACD ============================== */
+function pushEvent(side, t) {
+  const arr = S.ev[side], tol = S.msRes ? 0.5 : 5;
+  if (arr.length && Math.abs(t - arr[arr.length - 1]) < tol) return; // same burst
+  arr.push(t); while (arr.length && t - arr[0] > 600000) arr.shift();
+  if (S.lastEvAll) { const d = Math.max(1, t - S.lastEvAll) / 1000; S.durs.push({t, d}); while (S.durs.length && t - S.durs[0].t > 600000) S.durs.shift(); const bk = String(Math.floor(spMinutes(t) / 30) * 30); (S.durBuckets[bk] = S.durBuckets[bk] || []).push(d); if (S.durBuckets[bk].length > 20000) S.durBuckets[bk].shift(); }
+  S.lastEvAll = t;
+}
+function nelderMead(f, x0, iters) {
+  const n = x0.length; let pts = [x0.slice()];
+  for (let i = 0; i < n; i++) { const p = x0.slice(); p[i] += 0.5; pts.push(p); }
+  let vals = pts.map(f);
+  for (let k = 0; k < iters; k++) {
+    const idx = vals.map((v, i) => i).sort((a, b) => vals[a] - vals[b]); pts = idx.map(i => pts[i]); vals = idx.map(i => vals[i]);
+    const c = Array(n).fill(0); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) c[j] += pts[i][j] / n;
+    const w = pts[n], xr = c.map((v, j) => v + (v - w[j])), fr = f(xr);
+    if (fr < vals[0]) { const xe = c.map((v, j) => v + 2 * (v - w[j])), fe = f(xe); if (fe < fr) { pts[n] = xe; vals[n] = fe; } else { pts[n] = xr; vals[n] = fr; } }
+    else if (fr < vals[n - 1]) { pts[n] = xr; vals[n] = fr; }
+    else { const xc = c.map((v, j) => v + 0.5 * (w[j] - v)), fc = f(xc); if (fc < vals[n]) { pts[n] = xc; vals[n] = fc; } else { for (let i = 1; i <= n; i++) { pts[i] = pts[i].map((v, j) => pts[0][j] + 0.5 * (v - pts[0][j])); vals[i] = f(pts[i]); } } }
+    if (Math.abs(vals[n] - vals[0]) < 1e-7 * (1 + Math.abs(vals[0]))) break;
+  }
+  const i = vals.indexOf(Math.min(...vals)); return {x: pts[i], f: vals[i]};
+}
+function fitHawkes(times, Tend, side) {
+  if (times.length < 100) return null;
+  const t0 = times[0], ts = times.map(t => (t - t0) / 1000), T = (Tend - t0) / 1000;
+  const nll = p => {
+    const mu = Math.exp(p[0]), a = Math.exp(p[1]), b = Math.exp(p[2]);
+    if (b > 50 || b < 0.002) return 1e12;
+    let A = 0, ll = 0, comp = mu * T;
+    for (let i = 0; i < ts.length; i++) { if (i) A = Math.exp(-b * (ts[i] - ts[i - 1])) * (1 + A); ll += Math.log(mu + a * A); comp += (a / b) * (1 - Math.exp(-b * (T - ts[i]))); }
+    return -(ll - comp);
+  };
+  const rate = ts.length / Math.max(1, T);
+  const prev = S.hawkesPrev && S.hawkesPrev[side];
+  const x0 = prev || [Math.log(rate * 0.5), Math.log(0.5), 0];
+  const r = nelderMead(nll, x0, 250);
+  const mu = Math.exp(r.x[0]), a = Math.exp(r.x[1]), b = Math.exp(r.x[2]);
+  return {mu, a, b, n: a / b, hl: Math.log(2) / b, x: r.x, t0, N: ts.length};
+}
+function lambdaNow(fit, times, t) { if (!fit) return NaN; let s = 0; for (let i = times.length - 1; i >= 0; i--) { const d = (t - times[i]) / 1000; if (d > 10 / fit.b + 60) break; if (d >= 0) s += Math.exp(-fit.b * d); } return fit.mu + fit.a * s; }
+function fitACD() {
+  const x = S.durs.map(d => d.d); if (x.length < 200) return null;
+  const m = x.reduce((s, v) => s + v, 0) / x.length, xn = x.map(v => v / m);
+  const sg = v => 1 / (1 + Math.exp(-v));
+  const unpack = p => { const s = sg(p[1]) * 0.999, s1 = sg(p[2]); return {w: Math.exp(p[0]), a: s * s1, b: s * (1 - s1)}; };
+  const nll = p => { const {w, a, b} = unpack(p); let psi = 1, ll = 0; for (let i = 0; i < xn.length; i++) { if (i) psi = w + a * xn[i - 1] + b * psi; if (!(psi > 0)) return 1e12; ll += Math.log(psi) + xn[i] / psi; } return ll; };
+  const r = nelderMead(nll, S.acdPrev || [Math.log(0.1), 2, 0], 200); S.acdPrev = r.x;
+  const {w, a, b} = unpack(r.x);
+  let psi = 1; for (let i = 1; i < xn.length; i++) psi = w + a * xn[i - 1] + b * psi;
+  const next = (w + a * xn[xn.length - 1] + b * psi) * m;
+  return {w, a, b, pers: a + b, next, mean: m};
+}
+
+/* ============================== candles ============================== */
+function normC(c) { return {t: parseT(c.time), open: num(c.open), high: num(c.high), low: num(c.low), close: num(c.close), prev: num(c.previous_close), volume: num(c.volume), fin: num(c.financial_volume)}; }
+function onCandles(d, snap) {
+  if (!d) return; if (d.ticker && String(d.ticker).toUpperCase() !== roles().main) return;
+  const per = String(d.period || ''), key = per === 'D' ? 'cD' : per === '1' ? 'c1' : null; if (!key) return;
+  const list = [].concat(d.candles || (snap ? [] : [d.candle || d])).map(normC).filter(c => Number.isFinite(c.t));
+  if (snap) S[key] = list.sort((a, b) => a.t - b.t);
+  else for (const c of list) { const i = S[key].findIndex(x => x.t === c.t); if (i >= 0) S[key][i] = c; else { S[key].push(c); S[key].sort((a, b) => a.t - b.t); } }
+  if (key === 'c1' && S.c1.length > 20000) S.c1 = S.c1.slice(-20000);
+}
+
+/* ============================== integrity ============================== */
+function integrity(t) {
+  const r = [], P_ = P();
+  const live = S.mode === 'live', mc = S.conns.main;
+  if (S.mode === 'off') r.push('desconectado');
+  if (live && (!mc || mc.state !== 'aberta')) r.push('conexão principal ' + (mc ? mc.state : 'ausente'));
+  const ced = S.sys && S.sys.cedro_status;
+  if (!S.sys) r.push('status da Cedro ainda não recebido'); else if (String(ced).toLowerCase() !== 'connected') r.push('Cedro: ' + ced);
+  const tkS = S.sys && S.sys.tickers_status && S.sys.tickers_status[roles().main];
+  const phase = S.asset ? S.asset.status : null;
+  if (phase && phase !== 'active') r.push('fase do ativo: ' + phase);
+  if (tkS && !/^active$/i.test(tkS)) r.push('ativo no servidor: ' + tkS);
+  if (S.replayAt && t - S.replayAt < 60000) r.push('negócios em replay no último minuto');
+  const gapsRecent = S.gapTimes.filter(x => t - x < 60000).length;
+  if (gapsRecent) r.push('faltaram negócios (trade_number) no último minuto');
+  const skew = median(S.skews.slice(-50));
+  const skMax = S.msRes ? P_.skewMaxMs : P_.skewMaxSec;
+  if (Number.isFinite(skew) && Math.abs(skew) > skMax) r.push(`atraso do feed ${f0(skew)} ms (> ${f0(skMax)} ms)`);
+  if ((phase === 'active' || !phase) && S.lastTradeAt && t - S.lastTradeAt > P_.staleMs) r.push(`nenhum negócio do ${roles().main} há ${f0((t - S.lastTradeAt) / 1000)} s`);
+  if (!S.lastTradeAt) r.push('nenhum negócio recebido ainda');
+  return {reasons: r, skew, gapsRecent, phase, tkS, ced};
+}
+
+/* ============================== events log ============================== */
+function addEv(t, tag, cls, text, mark) { S.events.unshift({t, tag, cls, text, mark}); if (S.events.length > 200) S.events.length = 200; }
+
+/* ============================== periodic (runs on feed clock) ============================== */
+function periodic(t) {
+  if (!S.nextSec) { S.nextSec = t + 1000; S.nextFit = t + 3000; S.nextCvd = t; S.nextSave = t + 60000; }
+  if (t - S.nextSec > 10000) S.nextSec = t;
+  while (S.nextSec <= t) {
+    const ts = S.nextSec; S.nextSec += 1000;
+    sampleBook(ts); rlpTimeouts(ts); flushPendEv(ts);
+    while (S.tpsWin.length && ts - S.tpsWin[0] > 10000) S.tpsWin.shift();
+    const tl = S.msRes ? S.lastTradeTime || ts : ts;
+    S.lamHist.push({t: ts, b: lambdaNow(S.hawkes.b, S.ev.b, tl), s: lambdaNow(S.hawkes.s, S.ev.s, tl)});
+    while (S.lamHist.length && ts - S.lamHist[0].t > 600000) S.lamHist.shift();
+  }
+  if (t >= S.nextCvd) {
+    S.nextCvd = t + 5000;
+    let rem = 0; for (const f of S.flow.values()) if (!VAREJO.has(f.a)) rem += f.arb + f.roll;
+    S.cvdSeries.push({t, inst: S.cvd.inst - rem, rlp: S.cvd.rlp, lit: S.cvd.lit});
+    if (S.cvdSeries.length > 8000) S.cvdSeries.shift();
+  }
+  if (t >= S.nextFit) {
+    S.nextFit = t + 15000;
+    const tl = S.msRes ? S.lastTradeTime || t : t;
+    S.hawkesPrev = S.hawkesPrev || {};
+    for (const side of ['b', 's']) {
+      const prevN = S.hawkes[side] ? S.hawkes[side].n : NaN;
+      const fit = fitHawkes(S.ev[side], tl, side); S.hawkes[side] = fit;
+      if (fit) {
+        S.hawkesPrev[side] = fit.x;
+        const crit = P().branchCrit;
+        if (fit.n >= crit && !(prevN >= crit)) addEv(t, 'Hawkes', 'warn', `Ramificação ${side === 'b' ? 'compra' : 'venda'} ${f2(prevN)} → ${f2(fit.n)} · lado ${side === 'b' ? 'comprador' : 'vendedor'} auto-excitado`);
+      }
+    }
+    S.acd = fitACD();
+  }
+  if (t >= S.nextSave) { S.nextSave = t + 60000; saveHist(); }
+}
+
+/* ============================== render ============================== */
+function svgPrice() {
+  const today = S.firstTradeAt ? dayKey(S.firstTradeAt) : dayKey(Date.now());
+  let cs = S.c1.filter(c => dayKey(c.t) === today);
+  let src = 'candles 1 min da Cedro';
+  if (!cs.length) { cs = [...S.c1FromTrades.values()].map(c => ({...c})); src = 'candles montados com os negócios recebidos'; }
+  if (!cs.length) return '<div class="empty">Sem candles ainda.</div>';
+  // session VWAP by candles (typical price × volume) + opening range (first 15 min)
+  let pv = 0, vv = 0; const vw = [];
+  for (const c of cs) { const tp = (c.high + c.low + c.close) / 3; pv += tp * c.volume; vv += c.volume; vw.push(vv ? pv / vv : NaN); }
+  const or = cs.filter(c => spMinutes(c.t) < spMinutes(cs[0].t) + 15);
+  const orH = Math.max(...or.map(c => c.high)), orL = Math.min(...or.map(c => c.low));
+  const dPrev = S.cD.filter(c => dayKey(c.t) < today).slice(-1)[0];
+  const N = 45, show = cs.slice(-N), vshow = vw.slice(-N);
+  let lo = Math.min(...show.map(c => c.low), ...vshow.filter(Number.isFinite)), hi = Math.max(...show.map(c => c.high), ...vshow.filter(Number.isFinite));
+  const rng = Math.max(hi - lo, 50);
+  const incl = v => Number.isFinite(v) && v > lo - rng * 0.4 && v < hi + rng * 0.4;
+  for (const v of [orH, orL, dPrev && dPrev.high, dPrev && dPrev.low]) if (incl(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  const pad = (hi - lo) * 0.06 || 10; lo -= pad; hi += pad;
+  const W = 580, X0 = 10, Y0 = 14, H = 220, y = v => Y0 + (hi - v) / (hi - lo) * H, step = W / N, x = i => X0 + (i + 0.5) * step;
+  let s = `<svg viewBox="0 0 640 262" width="100%" role="img" aria-label="Candles de 1 minuto com VWAP" style="display:block;height:auto;font-family:'IBM Plex Mono',monospace">`;
+  if (incl(orH) && incl(orL)) s += `<rect x="${X0}" y="${y(orH)}" width="${W}" height="${Math.max(1, y(orL) - y(orH))}" fill="#7FD0FF" fill-opacity="0.06"/><text x="${X0 + W - 4}" y="${y(orL) - 4}" font-size="9" fill="#9AA7B4" text-anchor="end">range abertura ${h(fpx(orL))}–${h(fpx(orH))}</text>`;
+  if (dPrev && incl(dPrev.high)) s += `<line x1="${X0}" y1="${y(dPrev.high)}" x2="${X0 + W}" y2="${y(dPrev.high)}" stroke="#3A4650" stroke-dasharray="4 4"/><text x="14" y="${y(dPrev.high) - 4}" font-size="9" fill="#9AA7B4">máx ontem ${h(fpx(dPrev.high))}</text>`;
+  if (dPrev && incl(dPrev.low)) s += `<line x1="${X0}" y1="${y(dPrev.low)}" x2="${X0 + W}" y2="${y(dPrev.low)}" stroke="#3A4650" stroke-dasharray="4 4"/><text x="14" y="${y(dPrev.low) + 11}" font-size="9" fill="#9AA7B4">mín ontem ${h(fpx(dPrev.low))}</text>`;
+  for (let k = 0; k <= 3; k++) { const v = hi - (hi - lo) * (k + 0.5) / 4; s += `<text x="588" y="${y(v) + 3}" font-size="9.5" fill="#9AA7B4">${h(fpx(Math.round(v / 5) * 5))}</text>`; }
+  const bw = Math.max(2, step * 0.6);
+  show.forEach((c, i) => {
+    const up = c.close > c.open, dn = c.close < c.open, col = up ? '#7FD0FF' : dn ? '#F2832E' : '#C9D3DD';
+    const top = y(Math.max(c.open, c.close)), bh = Math.max(1.2, Math.abs(y(c.open) - y(c.close)));
+    s += `<line x1="${x(i)}" y1="${y(c.high)}" x2="${x(i)}" y2="${y(c.low)}" stroke="${col}"/><rect x="${x(i) - bw / 2}" y="${top}" width="${bw}" height="${bh}" fill="${col}"/>`;
+  });
+  const vp = vshow.map((v, i) => Number.isFinite(v) ? `${x(i).toFixed(1)},${y(v).toFixed(1)}` : '').filter(Boolean).join(' ');
+  if (vp) s += `<polyline points="${vp}" fill="none" stroke="#C9D3DD" stroke-width="1.5"/>`;
+  const lv = vshow[vshow.length - 1]; if (Number.isFinite(lv)) s += `<text x="${x(show.length - 1) - 6}" y="${y(lv) + 14}" font-size="9" fill="#C9D3DD" text-anchor="end">VWAP ${h(fpx(lv))}</text>`;
+  const lp = Number.isFinite(S.last) ? S.last : show[show.length - 1].close;
+  if (lp > lo && lp < hi) s += `<line x1="${X0}" y1="${y(lp)}" x2="${X0 + W}" y2="${y(lp)}" stroke="#7FD0FF" stroke-dasharray="2 3"/><rect x="584" y="${y(lp) - 8}" width="54" height="15" rx="3" fill="#7FD0FF"/><text x="611" y="${y(lp) + 3}" font-size="10" font-weight="600" fill="#0E1216" text-anchor="middle">${h(fpx(lp))}</text>`;
+  // markers
+  const t0 = show[0].t;
+  for (const e of S.events.slice(0, 40)) if (e.mark && e.mark.t >= t0) {
+    const i = Math.floor((e.mark.t - t0) / 60000); if (i < 0 || i >= show.length) continue; const py = y(e.mark.px); if (!(py > 0 && py < 240)) continue;
+    if (e.mark.sweep) s += `<polygon points="${x(i) - 4},${py + 8 * e.mark.sweep} ${x(i) + 4},${py + 8 * e.mark.sweep} ${x(i)},${py}" fill="${e.mark.sweep > 0 ? '#7FD0FF' : '#F2832E'}"/>`;
+    else s += `<circle cx="${x(i)}" cy="${py}" r="3.5" fill="#FFC94D"/>`;
+  }
+  [0, Math.floor(show.length / 3), Math.floor(2 * show.length / 3), show.length - 1].forEach(i => { if (show[i]) s += `<text x="${x(i)}" y="258" font-size="9.5" fill="#9AA7B4" text-anchor="middle">${h(tHM(show[i].t))}</text>`; });
+  s += `</svg><div class="sub">Fonte: ${h(src)}. VWAP da linha = preço típico × volume dos candles de hoje; range de abertura = primeiros 15 min.${S.candlesErr ? ' Erro de candles: ' + h(S.candlesErr) : ''}</div>`;
+  return s;
+}
+function svgCvd() {
+  const d = S.cvdSeries; if (d.length < 2) return '<div class="empty">Acumulando desde que o painel abriu.</div>';
+  const vals = d.flatMap(p => [p.inst, p.rlp, p.lit]); let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals); if (hi - lo < 10) { hi += 5; lo -= 5; }
+  const t0 = d[0].t, t1 = d[d.length - 1].t, X = t => 10 + (t - t0) / Math.max(1, t1 - t0) * 540, Y = v => 8 + (hi - v) / (hi - lo) * 80;
+  const pl = (k, col, w) => `<polyline points="${d.map(p => X(p.t).toFixed(1) + ',' + Y(p[k]).toFixed(1)).join(' ')}" fill="none" stroke="${col}" stroke-width="${w}"/>`;
+  const last = d[d.length - 1];
+  const labs = [['inst', '#7FD0FF'], ['rlp', '#F2832E'], ['lit', '#9AA7B4']].map(([k, c]) => ({k, c, y: Y(last[k])})).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labs.length; i++) if (labs[i].y - labs[i - 1].y < 11) labs[i].y = labs[i - 1].y + 11;
+  let s = `<svg viewBox="0 0 640 112" width="100%" role="img" aria-label="CVD por classe" style="display:block;height:auto;font-family:'IBM Plex Mono',monospace">`;
+  s += `<line x1="10" y1="${Y(0)}" x2="580" y2="${Y(0)}" stroke="#3A4650" stroke-dasharray="4 4"/><text x="14" y="${Y(0) - 3}" font-size="9" fill="#9AA7B4">0</text>`;
+  s += pl('lit', '#6B7785', 1.5) + pl('inst', '#7FD0FF', 2) + pl('rlp', '#F2832E', 2);
+  for (const l of labs) s += `<text x="556" y="${l.y + 3}" font-size="9.5" fill="${l.c}">${h(fs0(last[l.k]))}</text>`;
+  s += `<text x="10" y="104" font-size="9.5" fill="#9AA7B4">${h(tHM(t0))}</text><text x="550" y="104" font-size="9.5" fill="#9AA7B4" text-anchor="end">${h(tHM(t1))}</text></svg>`;
+  return s;
+}
+function renderHeader(t, I) {
+  const r = roles();
+  $('hTk').textContent = r.main; $('hDate').textContent = dtfD.format(new Date(t)); $('hClock').textContent = tHMSm(t);
+  const last = Number.isFinite(S.last) ? S.last : S.asset ? num(S.asset.last_price) : NaN;
+  $('hPx').textContent = fpx(last);
+  const today = dayKey(t), dT = S.cD.filter(c => dayKey(c.t) === today).slice(-1)[0], dP = S.cD.filter(c => dayKey(c.t) < today).slice(-1)[0];
+  const prev = dT && dT.prev > 0 ? dT.prev : dP ? dP.close : NaN, chg = Number.isFinite(prev) && prev > 0 ? (last / prev - 1) * 100 : NaN;
+  const bb = S.book.b[0], ba = S.book.a[0], spr = bb && ba ? Math.round((ba.price - bb.price) / P().winTick) : NaN;
+  const vw = sessionVwap(), hiD = dT ? Math.max(dT.high, S.sessHigh || -Infinity) : S.sessHigh, loD = dT ? Math.min(dT.low, S.sessLow || Infinity) : S.sessLow;
+  $('hPx').style.color = chg < 0 ? 'var(--sell)' : 'var(--buy)';
+  $('hL1').innerHTML = `<span class="num ${sgnCls(chg)}">${Number.isFinite(chg) ? (chg > 0 ? '+' : '') + f2(chg) + '%' : '—'}</span> · bid <span class="num" style="color:var(--ink)">${h(fpx(bb && bb.price))}</span> · ask <span class="num" style="color:var(--ink)">${h(fpx(ba && ba.price))}</span> · spread ${Number.isFinite(spr) ? h(f0(spr)) + ' tick' + (spr === 1 ? '' : 's') : '—'}`;
+  $('hL2').innerHTML = `VWAP sessão <span class="num" style="color:var(--ink)">${h(fpx(vw))}</span> · preço <span class="num ${sgnCls(last - vw)}">${Number.isFinite(vw) && Number.isFinite(last) ? h(fs0(last - vw)) + ' pts' : '—'}</span> · máx <span class="num" style="color:var(--ink)">${h(fpx(hiD))}</span> · mín <span class="num" style="color:var(--ink)">${h(fpx(loD))}</span>`;
+  const mode = $('hMode');
+  if (S.mode === 'replay') { mode.textContent = 'reprodução de gravação'; mode.style.color = 'var(--warn)'; mode.style.borderColor = '#5A4A1E'; }
+  else if (S.mode === 'live' && !I.reasons.length) { mode.textContent = 'ao vivo'; mode.style.color = 'var(--ok)'; mode.style.borderColor = '#1F5A50'; }
+  else if (S.mode === 'live') { mode.textContent = 'ao vivo · sem sinal'; mode.style.color = 'var(--sell)'; mode.style.borderColor = '#5A2A1E'; }
+  else { mode.textContent = 'desconectado'; mode.style.color = 'var(--mut)'; mode.style.borderColor = 'var(--grid)'; }
+}
+function renderIntegrity(t, I) {
+  const ok = !I.reasons.length;
+  const kv = (k, v, bad) => `<div class="kv${bad ? ' bad' : ''}"><span>${h(k)}</span><span class="num">${h(v)}</span></div>`;
+  const tps = S.tpsWin.length / 10;
+  let s = `<div style="display:flex;align-items:center;gap:8px;padding:4px 12px 4px 4px;border-right:1px solid var(--line);margin-right:4px"><span class="dot" style="background:${ok ? 'var(--ok)' : 'var(--sell)'}"></span><span style="font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:${ok ? 'var(--ok)' : 'var(--sell)'}">${ok ? 'Feed íntegro · sinais ativos' : 'Sem sinal'}</span></div>`;
+  s += kv('Cedro', I.ced ? String(I.ced).toLowerCase() : '—', I.ced && String(I.ced).toLowerCase() !== 'connected');
+  s += kv('Replay ' + roles().main, S.replayAt && t - S.replayAt < 60000 ? 'sim' : 'não', S.replayAt && t - S.replayAt < 60000);
+  s += kv('Fase', I.phase || '—', I.phase && I.phase !== 'active');
+  s += kv('RTT ping', Number.isFinite(S.rtt) ? f0(S.rtt) + ' ms' : '—');
+  s += kv('Atraso feed (mediana)', Number.isFinite(I.skew) ? f0(I.skew) + ' ms' : '—', Number.isFinite(I.skew) && Math.abs(I.skew) > (S.msRes ? P().skewMaxMs : P().skewMaxSec));
+  s += kv('Hora do negócio', S.msRes === null ? '—' : S.msRes ? 'com ms' : 'só segundos');
+  s += kv('Trades/s', f1(tps));
+  s += kv('Gaps trade_number', f0(S.gapsTotal) + (I.gapsRecent ? ' (últ. min)' : ''), I.gapsRecent > 0);
+  s += kv('Último trade', S.lastTradeTime ? tHMSm(S.lastTradeTime) : '—');
+  s += kv('Book', S.bookBad ? 'cruzado' : S.bookSynced === true ? 'sincronizado' : S.bookSynced ? 'parcial' : '—', S.bookBad);
+  s += `<div style="margin-left:auto;align-self:center;font-size:11px;color:var(--mut);max-width:300px;padding:3px 4px">Qualquer item fora da faixa → página em cinza, sem sinal. Replay, fase ≠ active, gap ou atraso acima do limite bloqueiam.</div>`;
+  $('integ').innerHTML = s;
+  document.body.classList.toggle('nosig', !ok);
+  $('banner').innerHTML = ok ? '' : `<b>Sem sinal.</b> ${I.reasons.map(h).join(' · ')}`;
+}
+function renderM1(t) {
+  const rows = [...S.rlp.values()].filter(r => r.inv !== 0 || r.state !== 'idle').sort((a, b) => Math.abs(b.inv) - Math.abs(a.inv)).slice(0, 6);
+  if (!rows.length) { $('m1').innerHTML = `<div class="empty">Nenhum estoque RLP ainda.${S.summaryAt ? '' : ' Resumo de mercado ainda não recebido.'}</div>`; return; }
+  const L = P().limiarRLP;
+  let netIND = 0, s = `<div class="scroll"><table><thead><tr><th>Corretora</th><th class="r">Estoque RLP</th><th>Hedge esperado</th><th class="r">Atraso med.</th><th>Janela</th><th>Status</th></tr></thead><tbody>`;
+  for (const r of rows) {
+    const e = expDelayOf(r.a), dir = r.inv < 0 ? 'COMPRA' : 'VENDA', ind = Math.abs(r.inv) / 5;
+    let st, win = '';
+    if (r.state === 'pend') {
+      const el = (t - r.crossAt) / 1000; netIND += (r.crossInv < 0 ? 1 : -1) * Math.max(0, Math.abs(r.crossInv) - r.hedged) / 5;
+      const pct = Number.isFinite(e.med) ? Math.min(100, el / e.med * 100) : Math.min(100, el / P().hedgeTimeout * 100);
+      win = `<div style="width:96px;height:6px;border-radius:3px;background:var(--line);overflow:hidden"><div style="width:${pct.toFixed(0)}%;height:100%;background:var(--buy)"></div></div>`;
+      st = `<span class="warn b">PENDENTE</span> <span class="num mut">t+${h(f0(el))} s${r.hedged ? ' · ' + h(f0(r.hedged)) + ' feito' : ''}</span>`;
+    } else if (r.state === 'exec') { win = `<div style="width:96px;height:6px;border-radius:3px;background:var(--line)"><div style="width:100%;height:100%;background:var(--ok)"></div></div>`; st = `<span class="ok b">EXECUTADO</span> <span class="num mut">${h(tHMS(r.execAt))} · ${h(f1(r.lastDelay))} s</span>`; }
+    else if (r.state === 'none') st = `<span class="mut">sem hedge visível</span>`;
+    else st = `<span class="mut">abaixo do limiar</span> <span class="num mut">(${h(f0(L))})</span>`;
+    s += `<tr${r.state === 'pend' ? ' style="background:#1A2430"' : ''}><td>${nm(r.a)}</td><td class="num r ${r.inv < 0 ? 'sell' : 'buy'}">${h(fs0(r.inv))}</td><td><span class="b ${r.inv < 0 ? 'buy' : 'sell'}">${dir}</span> <span class="num">${h(f0(ind))} IND</span> <span class="mut">= ${h(f0(Math.abs(r.inv)))} WIN</span></td><td class="num r">${Number.isFinite(e.med) ? h(f1(e.med)) + ' s <span class="mut">n=' + e.n + '</span>' : '<span class="mut">sem histórico</span>'}</td><td>${win}</td><td>${st}</td></tr>`;
+  }
+  s += `</tbody></table></div>`;
+  const pend = rows.filter(r => r.state === 'pend').map(r => nmTxt(r.a));
+  s += `<div class="box"><span class="mut">Hedge líquido esperado agora:</span> ${pend.length ? `<span class="b ${netIND > 0 ? 'buy' : 'sell'}">${netIND > 0 ? 'COMPRA' : 'VENDA'} ≈ ${h(f0(Math.abs(netIND)))} IND</span> <span class="mut">(${h(pend.join(', '))})</span>` : '<span class="mut">nenhum hedge pendente</span>'}</div>`;
+  s += `<div class="sub">Negativo = RLP vendido = varejo comprou. Atraso = mediana dos hedges observados (hoje + ${histDays(S.firstTradeAt ? dayKey(S.firstTradeAt) : '').length} pregões guardados neste navegador).${S.rlpMismatch ? ` O resumo da corretora divergiu do cálculo pelos negócios ${S.rlpMismatch}× (o painel segue o resumo).` : ''}</div>`;
+  $('m1').innerHTML = s;
+}
+function bars(g, n) {
+  const m = Math.max(1, Math.abs(g), Math.abs(n)), sc = 60 / m;
+  const seg = (v, top, op) => { const w = Math.abs(v) * sc; return `<div style="position:absolute;top:${top}px;height:5px;left:${v < 0 ? 60 - w : 60}px;width:${w}px;background:${v < 0 ? 'var(--sell)' : 'var(--buy)'};opacity:${op}"></div>`; };
+  return `<div style="position:relative;width:120px;height:14px"><div style="position:absolute;left:60px;top:0;width:1px;height:14px;background:var(--grid)"></div>${seg(g, 1, 0.35)}${seg(n, 8, 1)}</div>`;
+}
+function renderM2() {
+  $('m2since').textContent = S.openedAt ? tHM(S.openedAt) : '—';
+  const all = [...S.flow.values()].filter(f => f.gross || f.arb || f.roll);
+  if (!all.length) { $('m2').innerHTML = '<div class="empty">Sem agressão registrada ainda.</div>'; return; }
+  const inst = all.filter(f => !VAREJO.has(f.a)), rows = inst.sort((a, b) => Math.abs(b.gross) - Math.abs(a.gross)).slice(0, 7);
+  const tot = inst.reduce((s, f) => ({g: s.g + f.gross, a: s.a + f.arb, r: s.r + f.roll}), {g: 0, a: 0, r: 0});
+  let s = `<div class="scroll"><table><thead><tr><th>Corretora</th><th class="r">Bruto</th><th class="r">Arb removido</th><th class="r">Roll removido</th><th class="r">Líquido</th><th>Bruto / líquido</th></tr></thead><tbody>`;
+  for (const f of rows) { const n = f.gross - f.arb - f.roll; s += `<tr><td>${nm(f.a)}</td><td class="num r ${sgnCls(f.gross)}">${h(fs0(f.gross))}</td><td class="num r mut">${h(fs0(f.arb))}</td><td class="num r mut">${h(fs0(f.roll))}</td><td class="num r b ${sgnCls(n)}">${h(fs0(n))}</td><td>${bars(f.gross, n)}</td></tr>`; }
+  const tn = tot.g - tot.a - tot.r;
+  s += `<tr style="background:#1A2430"><td class="b">Total institucional</td><td class="num r b ${sgnCls(tot.g)}">${h(fs0(tot.g))}</td><td class="num r mut">${h(fs0(tot.a))}</td><td class="num r mut">${h(fs0(tot.r))}</td><td class="num r b ${sgnCls(tn)}">${h(fs0(tn))}</td><td class="sub">fino = bruto · cheio = líquido</td></tr></tbody></table></div>`;
+  const lab = v => v > 0 ? 'COMPRADOR' : v < 0 ? 'VENDEDOR' : 'NEUTRO';
+  s += `<div class="box"><span class="mut">Leitura bruta:</span> <span class="b ${sgnCls(tot.g)}">${lab(tot.g)} ${h(fs0(tot.g))}</span> <span class="mut">· Leitura líquida:</span> <span class="b ${sgnCls(tn)}">${lab(tn)} ${h(fs0(tn))}</span></div>`;
+  const bk = basketList();
+  s += `<div class="sub">Institucional = códigos fora da lista de varejo. Arb = mesmo código com perna oposta em ${bk.length ? h(bk.join('/')) : 'nenhuma ação (cesta desligada)'} em até ${h(f0(P().winArb))} s; roll = perna oposta no ${h(roles().next || 'próximo vencimento (desligado)')} em até ${h(f0(P().winRoll))} s.</div>`;
+  $('m2').innerHTML = s;
+}
+function renderM3(t) {
+  const card = $('m3card');
+  const off = !S.bookSynced || S.bookBad;
+  card.classList.toggle('m3off', !!off);
+  const list = [...S.brk.values()].filter(b => b.msgs >= 10).map(b => ({b, k: isMM(b.a)})).sort((x, y) => (y.k.mm - x.k.mm) || (y.b.msgs - x.b.msgs)).slice(0, 8);
+  if (!list.length) { $('m3').innerHTML = `<div class="empty">${S.bookMsgs ? 'Acumulando mensagens do book…' : 'Book ainda não recebido.'}</div>`; return; }
+  const pres = (side, a) => { const since = S.absentSince[side][a]; return since ? `<span class="sell b">AUSENTE</span> <span class="num mut">${h(tHMS(since))}</span>` : `<span class="ok">presente</span>`; };
+  let s = `<div class="scroll"><table><thead><tr><th>Código</th><th class="r">Cancel.</th><th class="r">Ordem/neg.</th><th class="r">Lote típico</th><th>Top-5 bid</th><th>Top-5 ask</th></tr></thead><tbody>`;
+  for (const {b, k} of list) s += `<tr><td>${nm(b.a)} ${k.mm ? `<span class="mut">${k.hft ? 'HFT' : 'MM'}</span>` : ''}</td><td class="num r">${h(f0(k.cr * 100))}%</td><td class="num r">${h(f0(k.ot))}</td><td class="num r">${h(f0(median(b.lots)))}</td><td>${pres('b', b.a)}</td><td>${pres('a', b.a)}</td></tr>`;
+  s += `</tbody></table></div>`;
+  const cur = S.depthHist[S.depthHist.length - 1], ago = S.depthHist.find(x => t - x.t <= 61000);
+  const depthRow = (side, label, col) => {
+    if (!cur) return '';
+    const v = cur[side], v0 = ago ? ago[side] : NaN, mx = Math.max(...S.depthHist.map(x => x[side]), 1), ch = Number.isFinite(v0) && v0 > 0 ? (v / v0 - 1) * 100 : NaN;
+    return `<div class="row"><span class="lbl">${label}</span><div class="bar"><i style="width:${(v / mx * 100).toFixed(0)}%;background:${col}"></i>${Number.isFinite(v0) ? `<div style="position:absolute;left:${(v0 / mx * 100).toFixed(0)}%;top:0;width:2px;height:100%;background:var(--mut)"></div>` : ''}</div><span class="num" style="font-size:12px;min-width:150px;color:${col}">${h(f0(v))} ctr <span class="mut">${Number.isFinite(ch) ? '· era ' + h(f0(v0)) + ' há 60 s · ' + h(fs0(ch)) + '%' : ''}</span></span></div>`;
+  };
+  s += `<div style="display:flex;flex-direction:column;gap:6px">${depthRow('a', 'Profundidade top-5 ASK', 'var(--sell)')}${depthRow('b', 'Profundidade top-5 BID', 'var(--buy)')}</div>`;
+  if (S.vac && t - S.vac.t < 60000) s += `<div class="box amber"><span class="warn b">VÁCUO ${S.vac.side === 'a' ? 'ASK' : 'BID'}</span> · ${h(S.vac.left)} MMs saíram do top-5 · profundidade ${h(fs0(-S.vac.drop * 100))}% · ${h(tHMS(S.vac.t))}</div>`;
+  const nMM = [...S.brk.keys()].filter(a => isMM(a).mm).length, hd = histDays(S.firstTradeAt ? dayKey(S.firstTradeAt) : '').length;
+  s += `<div class="sub">Fingerprint: ${h(f0(S.brk.size))} códigos vistos no book → ${h(f0(nMM))} MM/HFT. Base: esta sessão${hd ? ' + ' + hd + ' pregões guardados' : ' (sem histórico ainda)'}.${off ? ' Book não sincronizado ou cruzado: módulo em cinza.' : ''}</div>`;
+  $('m3').innerHTML = s;
+}
+function spark(key, col) {
+  const d = S.lamHist.filter(x => Number.isFinite(x[key])); if (d.length < 2) return `<svg viewBox="0 0 200 36" width="200" height="36"></svg>`;
+  const mx = Math.max(...d.map(x => x[key]), 0.1), t0 = d[0].t, t1 = d[d.length - 1].t;
+  return `<svg viewBox="0 0 200 36" width="200" height="36" role="img" aria-label="intensidade" style="display:block;flex:0 0 auto"><polyline points="${d.map(x => ((x.t - t0) / Math.max(1, t1 - t0) * 200).toFixed(1) + ',' + (34 - x[key] / mx * 30).toFixed(1)).join(' ')}" fill="none" stroke="${col}" stroke-width="2"/></svg>`;
+}
+function renderM4(t) {
+  const hb = S.hawkes.b, hs = S.hawkes.s, crit = P().branchCrit;
+  const lam = S.lamHist[S.lamHist.length - 1] || {};
+  let s = `<div style="display:flex;flex-direction:column;gap:6px">`;
+  s += `<div class="row"><span class="lbl">λ compra · 10 min</span>${spark('b', '#7FD0FF')}<span class="num buy b" style="font-size:13px">${h(f1(lam.b))} ev/s</span></div>`;
+  s += `<div class="row"><span class="lbl">λ venda · 10 min</span>${spark('s', '#F2832E')}<span class="num sell b" style="font-size:13px">${h(f1(lam.s))} ev/s</span></div></div>`;
+  const br = (lab, fit, col) => {
+    if (!fit) return `<div class="row"><span class="lbl">${lab}</span><span class="mut" style="font-size:12px">dados insuficientes (precisa de 100 eventos em 10 min)</span></div>`;
+    const c = fit.n >= crit;
+    return `<div class="row"><span class="lbl">${lab}</span><div class="bar" style="overflow:visible"><i style="width:${Math.min(100, fit.n * 100).toFixed(0)}%;border-radius:5px;background:${col}"></i><div style="position:absolute;left:${(crit * 100).toFixed(0)}%;top:-3px;width:2px;height:16px;background:var(--warn)"></div></div><span class="num ${c ? 'warn b' : 'mut'}" style="font-size:12px;min-width:110px">${h(f2(fit.n))} · ${c ? 'crítico' : 'normal'}</span></div>`;
+  };
+  s += `<div style="display:flex;flex-direction:column;gap:6px;margin-top:4px">${br('Ramificação compra', hb, 'var(--buy)')}${br('Ramificação venda', hs, 'var(--sell)')}<div class="sub" style="padding-left:138px">limiar crítico ${h(f2(crit))} · acima disso o fluxo se auto-alimenta</div></div>`;
+  const ref = S.msRes && S.lastTradeTime ? S.lastTradeTime : t, last60 = S.durs.filter(d => ref - d.t <= 60000).map(d => d.d);
+  const mean60 = last60.length ? last60.reduce((a, b) => a + b, 0) / last60.length : NaN;
+  const bk = String(Math.floor(spMinutes(t) / 30) * 30), hist = histDays(S.firstTradeAt ? dayKey(S.firstTradeAt) : '').map(d => (HIST.sessions[d].acd || {})[bk]).filter(Number.isFinite);
+  const base = median(hist), ratio = base / mean60;
+  s += `<div style="display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;margin-top:2px">`;
+  s += `<div><span class="mut">Duração média entre negócios (60 s)</span> <span class="num">${h(f2(mean60))} s</span> ${Number.isFinite(base) ? `<span class="mut">vs mediana de ${hist.length} pregões neste horário</span> <span class="num">${h(f2(base))} s</span> <span class="num ${ratio > 1.3 ? 'warn' : ''}">${h(f1(ratio))}× ${ratio >= 1 ? 'mais rápido' : 'mais lento'}</span>` : '<span class="mut">· sem histórico deste horário ainda</span>'}</div>`;
+  if (S.acd) s += `<div><span class="mut">ACD(1,1)</span> <span class="num">próxima duração esperada ${h(f2(S.acd.next))} s · α ${h(f2(S.acd.a))} · β ${h(f2(S.acd.b))}</span></div>`;
+  if (hb || hs) s += `<div><span class="mut">Kernel</span> <span class="num">exponencial · meia-vida ${h(f2((hb || hs).hl))} s${hb && hs ? ' / ' + h(f2(hs.hl)) + ' s' : ''}</span> <span class="mut">· reajustado a cada 15 s${S.msRes === false ? ' · tempos de chegada' : ''}</span></div>`;
+  s += `</div>`;
+  const bc = hb && hb.n >= crit, sc = hs && hs.n >= crit;
+  if (bc || sc) {
+    const side = bc ? 'COMPRADOR' : 'VENDEDOR', conv = [];
+    if (S.vac && t - S.vac.t < 60000 && ((bc && S.vac.side === 'a') || (sc && S.vac.side === 'b'))) conv.push('vácuo ' + (S.vac.side === 'a' ? 'ASK' : 'BID') + ' (3)');
+    const pendDir = [...S.rlp.values()].filter(r => r.state === 'pend').reduce((s2, r) => s2 + (r.crossInv < 0 ? 1 : -1), 0);
+    if ((bc && pendDir > 0) || (sc && pendDir < 0)) conv.push('hedge pendente no mesmo lado (1)');
+    s += `<div class="box amber"><span class="warn b">LADO ${side} AUTO-EXCITADO</span>${conv.length ? ' · converge com ' + h(conv.join(' e ')) : ''}</div>`;
+  }
+  $('m4').innerHTML = s;
+}
+function renderEvents(t) {
+  const evs = S.events.filter(e => t - e.t < 600000).sort((x, y) => y.t - x.t).slice(0, 30);
+  const col = {buy: ['var(--buy)', '#2A4A63'], warn: ['var(--warn)', '#5A4A1E'], mut: ['var(--mut)', 'var(--grid)']};
+  $('evs').innerHTML = evs.length ? evs.map(e => { const c = col[e.cls] || col.mut; return `<div class="ev"><span class="num mut" style="font-size:11.5px;min-width:96px">${h(tHMSm(e.t))}</span><span class="tag" style="color:${c[0]};border-color:${c[1]}">${h(e.tag)}</span><span style="font-size:12px;flex:1 1 400px">${h(e.text)}</span></div>`; }).join('') : '<div class="empty">Nenhum evento nos últimos 10 min.</div>';
+}
+function renderConn() {
+  const parts = Object.values(S.conns).map(c => `${c.label}: ${c.state}${c.err ? ' (' + c.err + ')' : ''}${c.state === 'reconectando' && c.retryAt ? ' · nova tentativa em ' + Math.max(0, Math.round((c.retryAt - Date.now()) / 1000)) + ' s' : ''}`);
+  const err = S.errors.slice(-3).map(e => 'servidor: ' + e.msg);
+  if (RELAY) {
+    const open = RWS && RWS.readyState === 1;
+    const head = [RSTATUS, RNEEDKEY && open ? 'o servidor está sem a chave da Cedro: digite a chave e toque em Conectar' : ''].filter(Boolean);
+    $('connInfo').textContent = [...head, ...(open ? parts : []), ...(open ? err : [])].join(' · ');
+    $('bConn').disabled = !!(open && !RNEEDKEY); $('bDisc').disabled = !RWS;
+  } else {
+  $('connInfo').textContent = S.mode === 'replay' ? (S.replayInfo || '') : [...parts, ...err].join(' · ');
+  $('bConn').disabled = S.mode === 'live'; $('bDisc').disabled = S.mode === 'off';
+  }
+  $('bRec').textContent = S.rec ? `Parar gravação (${S.rec.length})` : 'Gravar mensagens';
+  $('bRecDl').disabled = !(S.rec && S.rec.length) && !(lastRec && lastRec.length);
+}
+function renderDebug() {
+  const d = $('dbg'); if (!d.closest('details').open) return;
+  const counts = Object.entries(S.kinds).sort().map(([k, v]) => `${k}: ${v}`).join(' · ');
+  const last = Object.entries(S.lastByKind).map(([k, m]) => `<div><div class="sub">${h(k)}</div><pre>${h(JSON.stringify(m, null, 1).slice(0, 2500))}</pre></div>`).join('');
+  d.innerHTML = `<div class="sub">${h(counts || 'nenhuma mensagem')}</div>${last}`;
+}
+function render() {
+  const t = S.mode === 'replay' ? S.clock : Date.now() + CLOCK_OFF;
+  if (RELAY) relayWatch();
+  if (S.mode === 'live') { S.clock = t; periodic(t); }
+  const I = integrity(t);
+  try { renderHeader(t, I); renderIntegrity(t, I); } catch (e) { console.error(e); }
+  for (const [fn, id] of [[() => $('chartPx').innerHTML = svgPrice(), 'px'], [() => { $('chartCvd').innerHTML = svgCvd(); }, 'cvd'], [() => renderM1(t), 'm1'], [() => renderM2(), 'm2'], [() => renderM3(t), 'm3'], [() => renderM4(t), 'm4'], [() => renderEvents(t), 'ev'], [renderConn, 'conn'], [renderDebug, 'dbg']]) {
+    try { fn(); } catch (e) { console.error('render ' + id, e); }
+  }
+  let sessG = 0; for (const x of S.summary.values()) sessG += num(x.agression_balance);
+  $('cvdNote').textContent = S.summary.size ? `Saldo de agressão da sessão inteira pelo resumo (bruto, sem tirar arb/roll): ${fs0(sessG)} contratos. As linhas acima contam desde que o painel abriu.` : '';
+}
+
+/* ============================== replay ============================== */
+let lastRec = null;
+async function startReplay(file) {
+  disconnect(true);
+  const text = await file.text();
+  const lines = text.split(/\n/).filter(l => l.trim());
+  const recs = []; for (const l of lines) { try { const r = JSON.parse(l); if (r && r.m && Number.isFinite(r.ts)) recs.push(r); } catch (e) {} }
+  S = freshState('replay'); if (!recs.length) { S.mode = 'off'; $('connInfo').textContent = 'Arquivo sem mensagens válidas.'; return; }
+  S.openedAt = recs[0].ts; S.clock = recs[0].ts; S.conns.main = {id: 'main', label: 'gravação', state: 'aberta', err: ''};
+  const speed = +$('rSpeed').value; let i = 0; const token = S;
+  const step = () => {
+    if (S !== token) return;
+    if (speed === 0) { const end = Math.min(recs.length, i + 3000); for (; i < end; i++) handle(recs[i].c, recs[i].m, recs[i].ts); }
+    else { const tgt = S.clock + 50 * speed; while (i < recs.length && recs[i].ts <= tgt) { handle(recs[i].c, recs[i].m, recs[i].ts); i++; } if (i < recs.length) S.clock = Math.max(S.clock, Math.min(tgt, recs[i].ts)); periodic(S.clock); }
+    S.replayInfo = i < recs.length ? `reproduzindo ${i}/${recs.length}` : `reprodução concluída: ${recs.length} mensagens`;
+    if (i < recs.length) setTimeout(step, speed === 0 ? 0 : 50);
+  };
+  step();
+}
+
+/* ============================== servidor (relay) ============================== */
+// Encoding that keeps Map, Set and NaN/Infinity, used for the server's state snapshot.
+const enc = v => JSON.stringify(v, (k, x) => x instanceof Map ? {__m: [...x]} : x instanceof Set ? {__s: [...x]} : (typeof x === 'number' && !Number.isFinite(x)) ? {__n: Number.isNaN(x) ? 'NaN' : x > 0 ? 'Inf' : '-Inf'} : x);
+const dec = str => JSON.parse(str, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? (x.__m ? new Map(x.__m) : x.__s ? new Set(x.__s) : x.__n ? (x.__n === 'NaN' ? NaN : x.__n === 'Inf' ? Infinity : -Infinity) : x) : x);
+function connStatus() { const o = {}; for (const [id, c] of Object.entries(S.conns)) o[id] = {id, label: c.label, state: c.state, err: c.err || '', rtt: c.rtt, retryAt: c.retryAt || 0, openedAt: c.openedAt || 0}; return o; }
+function snapshot() { const {conns, rec, ...rest} = S; return enc({kind: 'relay.state', data: {S: {...rest, conns: connStatus()}, CFG, HIST, needKey: !KEY, now: Date.now()}}); }
+function statusMsg() { return enc({kind: 'relay.status', data: {conns: connStatus(), rtt: S.rtt, needKey: !KEY, now: Date.now()}}); }
+let RWS = null, RPASS = '', RNEEDKEY = false, RTRIES = 0, RTIMER = null, RSTATUS = '', RLAST = 0, RSTOP = false;
+function relayUrl() { const u = new URL(location.href); u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'; u.pathname = u.pathname.replace(/[^/]*$/, '') + 'ws'; u.search = ''; u.hash = ''; return u.toString(); }
+function relaySend(o) { if (RWS && RWS.readyState === 1) RWS.send(JSON.stringify(o)); }
+function relayDown(text) { RSTATUS = text; for (const c of Object.values(S.conns)) c.state = 'sem servidor'; }
+function relayConnect() {
+  clearTimeout(RTIMER); RSTOP = false;
+  if (RWS) { const old = RWS; RWS = null; try { old.close(); } catch (e) {} }
+  let ws; try { ws = new WebSocket(relayUrl()); } catch (e) { RSTATUS = 'endereço do servidor inválido'; return; }
+  RWS = ws; RSTATUS = 'conectando ao servidor'; RLAST = Date.now();
+  ws.onopen = () => {
+    RTRIES = 0; ws.send(JSON.stringify({kind: 'relay.auth', senha: RPASS}));
+    const k = $('cKey').value.trim(); if (k) { ws.send(JSON.stringify({kind: 'relay.key', key: k})); $('cKey').value = ''; }
+  };
+  ws.onmessage = ev => {
+    if (RWS !== ws) return; RLAST = Date.now();
+    let m; try { m = dec(ev.data); } catch (e) { return; }
+    switch (m.kind) {
+      case 'relay.state': {
+        const d = m.data; S = d.S; S.mode = 'live'; S.rec = null;
+        CFG = d.CFG; parseLists(); HIST = d.HIST || {sessions: {}}; RNEEDKEY = !!d.needKey; CLOCK_OFF = d.now - Date.now();
+        RSTATUS = 'ligado ao servidor'; fillForm(); break;
+      }
+      case 'relay.msg': handle(m.c, m.m, m.ts); break;
+      case 'relay.status': {
+        const d = m.data; S.conns = d.conns; if (Number.isFinite(d.rtt)) S.rtt = d.rtt; RNEEDKEY = !!d.needKey;
+        const off = d.now - Date.now(); CLOCK_OFF = Math.abs(off - CLOCK_OFF) > 2000 ? off : CLOCK_OFF * 0.9 + off * 0.1; break;
+      }
+      case 'relay.err': RSTATUS = m.message || 'erro do servidor'; break;
+    }
+  };
+  ws.onclose = ev => {
+    if (RWS !== ws) return; RWS = null;
+    if (ev.code === 4001) { relayDown('senha do painel recusada'); S.mode = 'off'; return; }
+    if (RSTOP) { relayDown('desligado do servidor (ele continua gravando)'); return; }
+    relayDown('servidor fora do ar, tentando de novo');
+    RTIMER = setTimeout(relayConnect, Math.min(15000, 1000 * 2 ** Math.min(RTRIES++, 4)));
+  };
+}
+function relayWatch() {
+  // iOS pauses the page when the screen locks: a socket can look open but be dead.
+  if (RWS && RWS.readyState === 1 && Date.now() - RLAST > 6000) { relayDown('sem notícias do servidor, reconectando'); relayConnect(); }
+}
+
+/* ============================== UI wiring ============================== */
+function fillForm() {
+  $('cUrl').value = CFG.url; $('cMain').value = CFG.main; $('cNext').value = CFG.next; $('cInd').value = CFG.ind; $('cBasket').value = CFG.basket; $('cMode').value = CFG.mode;
+  $('pNames').value = CFG.names; $('pVarejo').value = CFG.varejo;
+  $('params').innerHTML = PDEF.map(([k, lab]) => `<label class="f">${h(lab)}<input id="p_${k}" inputmode="decimal" value="${h(CFG.p[k])}"></label>`).join('');
+  $('histInfo').textContent = `${Object.keys(HIST.sessions).length} pregões guardados neste navegador`;
+}
+function readForm() {
+  CFG.url = $('cUrl').value.trim(); CFG.main = $('cMain').value.trim().toUpperCase(); CFG.next = $('cNext').value.trim().toUpperCase(); CFG.ind = $('cInd').value.trim().toUpperCase(); CFG.basket = $('cBasket').value; CFG.mode = $('cMode').value;
+  CFG.names = $('pNames').value; CFG.varejo = $('pVarejo').value;
+  for (const [k] of PDEF) { const v = num($('p_' + k).value); if (Number.isFinite(v)) CFG.p[k] = v; }
+  parseLists();
+  try { localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); } catch (e) {}
+}
+if (!HEADLESS) {
+fillForm();
+if (RELAY) {
+  $('lUrl').style.display = 'none'; $('lPass').style.display = '';
+  $('lKeyTxt').textContent = 'Chave da Cedro (só se o servidor pedir)';
+  $('cKey').placeholder = 'deixe vazio se o servidor já tem';
+  $('connSub').textContent = 'o servidor fica ligado à Cedro o pregão todo; a senha fica só na memória desta aba e a chave da Cedro só na memória do servidor';
+}
+$('fConn').addEventListener('submit', ev => {
+  ev.preventDefault();
+  if (RELAY) {
+    RPASS = $('cPass').value;
+    if (RWS && RWS.readyState === 1) { const k = $('cKey').value.trim(); if (k) { relaySend({kind: 'relay.key', key: k}); $('cKey').value = ''; } }
+    else relayConnect();
+    return;
+  }
+  readForm();
+  try { new URL(CFG.url); } catch (e) { $('connInfo').textContent = 'Endereço inválido.'; return; }
+  KEY = $('cKey').value.trim();
+  connect();
+});
+$('bDisc').addEventListener('click', () => {
+  if (RELAY) { RSTOP = true; clearTimeout(RTIMER); if (RWS) { const w = RWS; w.close(1000); } else relayDown('desligado do servidor (ele continua gravando)'); S.mode = 'off'; return; }
+  saveHist(); disconnect(false);
+});
+$('bSave').addEventListener('click', () => {
+  readForm();
+  if (RELAY) { if (RWS && RWS.readyState === 1) { relaySend({kind: 'relay.cfg', cfg: CFG}); $('histInfo').textContent = 'Parâmetros enviados ao servidor.'; } else $('histInfo').textContent = 'Conecte ao servidor antes de salvar os parâmetros.'; return; }
+  $('histInfo').textContent = 'Parâmetros salvos.';
+});
+document.addEventListener('visibilitychange', () => { if (RELAY && document.visibilityState === 'visible' && !RSTOP && RPASS && (!RWS || RWS.readyState !== 1 || Date.now() - RLAST > 3000)) relayConnect(); });
+$('bRec').addEventListener('click', () => { if (S.rec) { lastRec = S.rec; S.rec = null; } else { S.rec = []; lastRec = null; } });
+const download = (name, text, type) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); };
+$('bRecDl').addEventListener('click', () => { const r = S.rec && S.rec.length ? S.rec : lastRec; if (r) download(`painel-win-gravacao-${dayKey(Date.now())}.jsonl`, r.join('\n'), 'application/x-ndjson'); });
+$('fReplay').addEventListener('change', ev => { const f = ev.target.files[0]; if (f) { readForm(); startReplay(f); } ev.target.value = ''; });
+$('bHistDl').addEventListener('click', () => { saveHist(); download('painel-win-historico.json', JSON.stringify(HIST), 'application/json'); });
+$('fHist').addEventListener('change', async ev => { const f = ev.target.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); if (j && j.sessions) { HIST.sessions = {...HIST.sessions, ...j.sessions}; localStorage.setItem(HIST_KEY, JSON.stringify(HIST)); fillForm(); } } catch (e) { $('histInfo').textContent = 'Arquivo de histórico inválido.'; } ev.target.value = ''; });
+$('bHistClr').addEventListener('click', () => { HIST = {sessions: {}}; try { localStorage.removeItem(HIST_KEY); } catch (e) {} fillForm(); });
+window.addEventListener('beforeunload', () => { if (!RELAY) saveHist(); });
+setInterval(render, 400);
+render();
+}
+setInterval(heartbeat, 1000);
+if (HEADLESS) setInterval(() => { if (S.mode === 'live') { const t = Date.now(); S.clock = t; periodic(t); } }, 1000);
+window.__painel = {get S() { return S; }, get CFG() { return CFG; }, get HIST() { return HIST; }, handle, fitHawkes, fitACD, startReplay,
+  connect, disconnect, saveHist, snapshot, statusMsg, enc, dec, roles, plan, parseLists, fillForm,
+  setKey(k) { KEY = String(k || ''); }, hasKey() { return !!KEY; },
+  setCfg(c) { CFG = {...CFG, ...c, p: {...CFG.p, ...((c && c.p) || {})}}; parseLists(); try { localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); } catch (e) {} }};
+}
+</script>
+</body>
+</html>

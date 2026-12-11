@@ -1,0 +1,18 @@
+# systemd: copie para /etc/systemd/system/painel-win.service e ajuste caminho e senha
+[Unit]
+Description=Painel WIN servidor
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/painel-win
+ExecStart=/usr/bin/node /opt/painel-win/painel-servidor.js
+Environment=PORT=8080
+Environment=DATA_DIR=/opt/painel-win/dados
+Environment=TZ=America/Sao_Paulo
+EnvironmentFile=/opt/painel-win/senha.env
+Restart=always
+RestartSec=5
+User=painel
+
+[Install]
+WantedBy=multi-user.target
