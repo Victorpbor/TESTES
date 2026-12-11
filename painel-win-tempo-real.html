@@ -767,7 +767,7 @@ function integrity(t) {
   const ced = S.sys && S.sys.cedro_status;
   if (!S.sys) r.push('status da Cedro ainda não recebido'); else if (String(ced).toLowerCase() !== 'connected') r.push('Cedro: ' + ced);
   let tkS = S.sys && S.sys.tickers_status && S.sys.tickers_status[roles().main];
-  if (tkS && typeof tkS === 'object') tkS = tkS.status ?? tkS.state ?? tkS.phase ?? JSON.stringify(tkS);
+  if (tkS && typeof tkS === 'object') tkS = tkS.status ?? tkS.state ?? tkS.phase ?? (tkS.is_replay ? 'replay' : 'active'); // formato novo: {is_replay, last_price, last_update}
   const phase = S.asset ? S.asset.status : null;
   if (phase && phase !== 'active') r.push('fase do ativo: ' + phase);
   if (tkS && !/^active$/i.test(tkS)) r.push('ativo no servidor: ' + tkS);
