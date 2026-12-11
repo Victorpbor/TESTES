@@ -90,10 +90,11 @@ td{padding:5px 6px;font-size:12px}th{padding:4px 6px}
 </header>
 
 <section class="card" aria-label="Conexão">
-  <div class="hd"><div class="ttl">Conexão</div><div class="sub">a chave fica só na memória desta aba: não é salva em lugar nenhum e some quando a aba fecha</div></div>
+  <div class="hd"><div class="ttl">Conexão</div><div class="sub" id="connSub">a chave fica só na memória desta aba: não é salva em lugar nenhum e some quando a aba fecha</div></div>
   <form class="form" id="fConn" autocomplete="off">
-    <label class="f" style="flex:2 1 300px">Endereço WebSocket<input id="cUrl" spellcheck="false"></label>
-    <label class="f" style="flex:1 1 200px">Chave<input id="cKey" type="password" autocomplete="off" spellcheck="false" placeholder="cole a chave aqui"></label>
+    <label class="f" id="lUrl" style="flex:2 1 300px">Endereço WebSocket<input id="cUrl" spellcheck="false"></label>
+    <label class="f" id="lPass" style="flex:1 1 200px;display:none">Senha do painel<input id="cPass" type="password" autocomplete="current-password" spellcheck="false"></label>
+    <label class="f" style="flex:1 1 200px"><span id="lKeyTxt">Chave</span><input id="cKey" type="password" autocomplete="off" spellcheck="false" placeholder="cole a chave aqui"></label>
     <label class="f" style="flex:0 1 110px">Contrato<input id="cMain" spellcheck="false"></label>
     <label class="f" style="flex:0 1 110px">Próximo (rolagem)<input id="cNext" spellcheck="false"></label>
     <label class="f" style="flex:0 1 110px">IND cheio<input id="cInd" spellcheck="false"></label>
@@ -324,7 +325,9 @@ function freshState(mode) {
   };
 }
 S = freshState('off');
-const now = () => S.mode === 'replay' ? S.clock : Date.now();
+const RELAY = !!window.__RELAY, HEADLESS = !!window.__HEADLESS;
+let CLOCK_OFF = 0; // viewer mode: server clock minus this device's clock
+const now = () => S.mode === 'replay' ? S.clock : Date.now() + CLOCK_OFF;
 
 /* ============================== connections ============================== */
 function roles() {
@@ -380,6 +383,7 @@ function openConn(id, spec) {
     let m; try { m = JSON.parse(ev.data); } catch (e) { count('json inválido'); return; }
     if (S.rec && S.rec.length < 300000) S.rec.push(JSON.stringify({ts: arr, c: id, m}));
     handle(id, m, arr);
+    if (window.__tap) window.__tap(id, m, arr);
   };
   ws.onerror = () => { c.err = c.err || 'erro de rede'; };
   ws.onclose = ev => {
@@ -785,7 +789,7 @@ function periodic(t) {
     S.nextCvd = t + 5000;
     let rem = 0; for (const f of S.flow.values()) if (!VAREJO.has(f.a)) rem += f.arb + f.roll;
     S.cvdSeries.push({t, inst: S.cvd.inst - rem, rlp: S.cvd.rlp, lit: S.cvd.lit});
-    if (S.cvdSeries.length > 2000) S.cvdSeries.shift();
+    if (S.cvdSeries.length > 8000) S.cvdSeries.shift();
   }
   if (t >= S.nextFit) {
     S.nextFit = t + 15000;
@@ -1016,8 +1020,15 @@ function renderEvents(t) {
 function renderConn() {
   const parts = Object.values(S.conns).map(c => `${c.label}: ${c.state}${c.err ? ' (' + c.err + ')' : ''}${c.state === 'reconectando' && c.retryAt ? ' · nova tentativa em ' + Math.max(0, Math.round((c.retryAt - Date.now()) / 1000)) + ' s' : ''}`);
   const err = S.errors.slice(-3).map(e => 'servidor: ' + e.msg);
+  if (RELAY) {
+    const open = RWS && RWS.readyState === 1;
+    const head = [RSTATUS, RNEEDKEY && open ? 'o servidor está sem a chave da Cedro: digite a chave e toque em Conectar' : ''].filter(Boolean);
+    $('connInfo').textContent = [...head, ...(open ? parts : []), ...(open ? err : [])].join(' · ');
+    $('bConn').disabled = !!(open && !RNEEDKEY); $('bDisc').disabled = !RWS;
+  } else {
   $('connInfo').textContent = S.mode === 'replay' ? (S.replayInfo || '') : [...parts, ...err].join(' · ');
   $('bConn').disabled = S.mode === 'live'; $('bDisc').disabled = S.mode === 'off';
+  }
   $('bRec').textContent = S.rec ? `Parar gravação (${S.rec.length})` : 'Gravar mensagens';
   $('bRecDl').disabled = !(S.rec && S.rec.length) && !(lastRec && lastRec.length);
 }
@@ -1028,7 +1039,8 @@ function renderDebug() {
   d.innerHTML = `<div class="sub">${h(counts || 'nenhuma mensagem')}</div>${last}`;
 }
 function render() {
-  const t = S.mode === 'replay' ? S.clock : Date.now();
+  const t = S.mode === 'replay' ? S.clock : Date.now() + CLOCK_OFF;
+  if (RELAY) relayWatch();
   if (S.mode === 'live') { S.clock = t; periodic(t); }
   const I = integrity(t);
   try { renderHeader(t, I); renderIntegrity(t, I); } catch (e) { console.error(e); }
@@ -1059,6 +1071,56 @@ async function startReplay(file) {
   step();
 }
 
+/* ============================== servidor (relay) ============================== */
+// Encoding that keeps Map, Set and NaN/Infinity, used for the server's state snapshot.
+const enc = v => JSON.stringify(v, (k, x) => x instanceof Map ? {__m: [...x]} : x instanceof Set ? {__s: [...x]} : (typeof x === 'number' && !Number.isFinite(x)) ? {__n: Number.isNaN(x) ? 'NaN' : x > 0 ? 'Inf' : '-Inf'} : x);
+const dec = str => JSON.parse(str, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? (x.__m ? new Map(x.__m) : x.__s ? new Set(x.__s) : x.__n ? (x.__n === 'NaN' ? NaN : x.__n === 'Inf' ? Infinity : -Infinity) : x) : x);
+function connStatus() { const o = {}; for (const [id, c] of Object.entries(S.conns)) o[id] = {id, label: c.label, state: c.state, err: c.err || '', rtt: c.rtt, retryAt: c.retryAt || 0, openedAt: c.openedAt || 0}; return o; }
+function snapshot() { const {conns, rec, ...rest} = S; return enc({kind: 'relay.state', data: {S: {...rest, conns: connStatus()}, CFG, HIST, needKey: !KEY, now: Date.now()}}); }
+function statusMsg() { return enc({kind: 'relay.status', data: {conns: connStatus(), rtt: S.rtt, needKey: !KEY, now: Date.now()}}); }
+let RWS = null, RPASS = '', RNEEDKEY = false, RTRIES = 0, RTIMER = null, RSTATUS = '', RLAST = 0, RSTOP = false;
+function relayUrl() { const u = new URL(location.href); u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'; u.pathname = u.pathname.replace(/[^/]*$/, '') + 'ws'; u.search = ''; u.hash = ''; return u.toString(); }
+function relaySend(o) { if (RWS && RWS.readyState === 1) RWS.send(JSON.stringify(o)); }
+function relayDown(text) { RSTATUS = text; for (const c of Object.values(S.conns)) c.state = 'sem servidor'; }
+function relayConnect() {
+  clearTimeout(RTIMER); RSTOP = false;
+  if (RWS) { const old = RWS; RWS = null; try { old.close(); } catch (e) {} }
+  let ws; try { ws = new WebSocket(relayUrl()); } catch (e) { RSTATUS = 'endereço do servidor inválido'; return; }
+  RWS = ws; RSTATUS = 'conectando ao servidor'; RLAST = Date.now();
+  ws.onopen = () => {
+    RTRIES = 0; ws.send(JSON.stringify({kind: 'relay.auth', senha: RPASS}));
+    const k = $('cKey').value.trim(); if (k) { ws.send(JSON.stringify({kind: 'relay.key', key: k})); $('cKey').value = ''; }
+  };
+  ws.onmessage = ev => {
+    if (RWS !== ws) return; RLAST = Date.now();
+    let m; try { m = dec(ev.data); } catch (e) { return; }
+    switch (m.kind) {
+      case 'relay.state': {
+        const d = m.data; S = d.S; S.mode = 'live'; S.rec = null;
+        CFG = d.CFG; parseLists(); HIST = d.HIST || {sessions: {}}; RNEEDKEY = !!d.needKey; CLOCK_OFF = d.now - Date.now();
+        RSTATUS = 'ligado ao servidor'; fillForm(); break;
+      }
+      case 'relay.msg': handle(m.c, m.m, m.ts); break;
+      case 'relay.status': {
+        const d = m.data; S.conns = d.conns; if (Number.isFinite(d.rtt)) S.rtt = d.rtt; RNEEDKEY = !!d.needKey;
+        const off = d.now - Date.now(); CLOCK_OFF = Math.abs(off - CLOCK_OFF) > 2000 ? off : CLOCK_OFF * 0.9 + off * 0.1; break;
+      }
+      case 'relay.err': RSTATUS = m.message || 'erro do servidor'; break;
+    }
+  };
+  ws.onclose = ev => {
+    if (RWS !== ws) return; RWS = null;
+    if (ev.code === 4001) { relayDown('senha do painel recusada'); S.mode = 'off'; return; }
+    if (RSTOP) { relayDown('desligado do servidor (ele continua gravando)'); return; }
+    relayDown('servidor fora do ar, tentando de novo');
+    RTIMER = setTimeout(relayConnect, Math.min(15000, 1000 * 2 ** Math.min(RTRIES++, 4)));
+  };
+}
+function relayWatch() {
+  // iOS pauses the page when the screen locks: a socket can look open but be dead.
+  if (RWS && RWS.readyState === 1 && Date.now() - RLAST > 6000) { relayDown('sem notícias do servidor, reconectando'); relayConnect(); }
+}
+
 /* ============================== UI wiring ============================== */
 function fillForm() {
   $('cUrl').value = CFG.url; $('cMain').value = CFG.main; $('cNext').value = CFG.next; $('cInd').value = CFG.ind; $('cBasket').value = CFG.basket; $('cMode').value = CFG.mode;
@@ -1073,15 +1135,37 @@ function readForm() {
   parseLists();
   try { localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); } catch (e) {}
 }
+if (!HEADLESS) {
 fillForm();
+if (RELAY) {
+  $('lUrl').style.display = 'none'; $('lPass').style.display = '';
+  $('lKeyTxt').textContent = 'Chave da Cedro (só se o servidor pedir)';
+  $('cKey').placeholder = 'deixe vazio se o servidor já tem';
+  $('connSub').textContent = 'o servidor fica ligado à Cedro o pregão todo; a senha fica só na memória desta aba e a chave da Cedro só na memória do servidor';
+}
 $('fConn').addEventListener('submit', ev => {
-  ev.preventDefault(); readForm();
+  ev.preventDefault();
+  if (RELAY) {
+    RPASS = $('cPass').value;
+    if (RWS && RWS.readyState === 1) { const k = $('cKey').value.trim(); if (k) { relaySend({kind: 'relay.key', key: k}); $('cKey').value = ''; } }
+    else relayConnect();
+    return;
+  }
+  readForm();
   try { new URL(CFG.url); } catch (e) { $('connInfo').textContent = 'Endereço inválido.'; return; }
   KEY = $('cKey').value.trim();
   connect();
 });
-$('bDisc').addEventListener('click', () => { saveHist(); disconnect(false); });
-$('bSave').addEventListener('click', () => { readForm(); $('histInfo').textContent = 'Parâmetros salvos.'; });
+$('bDisc').addEventListener('click', () => {
+  if (RELAY) { RSTOP = true; clearTimeout(RTIMER); if (RWS) { const w = RWS; w.close(1000); } else relayDown('desligado do servidor (ele continua gravando)'); S.mode = 'off'; return; }
+  saveHist(); disconnect(false);
+});
+$('bSave').addEventListener('click', () => {
+  readForm();
+  if (RELAY) { if (RWS && RWS.readyState === 1) { relaySend({kind: 'relay.cfg', cfg: CFG}); $('histInfo').textContent = 'Parâmetros enviados ao servidor.'; } else $('histInfo').textContent = 'Conecte ao servidor antes de salvar os parâmetros.'; return; }
+  $('histInfo').textContent = 'Parâmetros salvos.';
+});
+document.addEventListener('visibilitychange', () => { if (RELAY && document.visibilityState === 'visible' && !RSTOP && RPASS && (!RWS || RWS.readyState !== 1 || Date.now() - RLAST > 3000)) relayConnect(); });
 $('bRec').addEventListener('click', () => { if (S.rec) { lastRec = S.rec; S.rec = null; } else { S.rec = []; lastRec = null; } });
 const download = (name, text, type) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); };
 $('bRecDl').addEventListener('click', () => { const r = S.rec && S.rec.length ? S.rec : lastRec; if (r) download(`painel-win-gravacao-${dayKey(Date.now())}.jsonl`, r.join('\n'), 'application/x-ndjson'); });
@@ -1089,11 +1173,16 @@ $('fReplay').addEventListener('change', ev => { const f = ev.target.files[0]; if
 $('bHistDl').addEventListener('click', () => { saveHist(); download('painel-win-historico.json', JSON.stringify(HIST), 'application/json'); });
 $('fHist').addEventListener('change', async ev => { const f = ev.target.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); if (j && j.sessions) { HIST.sessions = {...HIST.sessions, ...j.sessions}; localStorage.setItem(HIST_KEY, JSON.stringify(HIST)); fillForm(); } } catch (e) { $('histInfo').textContent = 'Arquivo de histórico inválido.'; } ev.target.value = ''; });
 $('bHistClr').addEventListener('click', () => { HIST = {sessions: {}}; try { localStorage.removeItem(HIST_KEY); } catch (e) {} fillForm(); });
-window.addEventListener('beforeunload', saveHist);
-setInterval(heartbeat, 1000);
+window.addEventListener('beforeunload', () => { if (!RELAY) saveHist(); });
 setInterval(render, 400);
 render();
-window.__painel = {get S() { return S; }, handle, CFG, fitHawkes, fitACD, startReplay};
+}
+setInterval(heartbeat, 1000);
+if (HEADLESS) setInterval(() => { if (S.mode === 'live') { const t = Date.now(); S.clock = t; periodic(t); } }, 1000);
+window.__painel = {get S() { return S; }, get CFG() { return CFG; }, get HIST() { return HIST; }, handle, fitHawkes, fitACD, startReplay,
+  connect, disconnect, saveHist, snapshot, statusMsg, enc, dec, roles, plan, parseLists, fillForm,
+  setKey(k) { KEY = String(k || ''); }, hasKey() { return !!KEY; },
+  setCfg(c) { CFG = {...CFG, ...c, p: {...CFG.p, ...((c && c.p) || {})}}; parseLists(); try { localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); } catch (e) {} }};
 }
 </script>
 </body>
