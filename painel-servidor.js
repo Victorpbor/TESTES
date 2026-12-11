@@ -4,7 +4,8 @@
 // Node 22 ou mais novo, sem dependências.
 //
 // Variáveis de ambiente:
-//   PAINEL_SENHA  (obrigatória) senha que o painel pede para entrar
+//   PAINEL_SENHA  (opcional) senha que o painel pede para entrar (mínimo 8 caracteres);
+//                 vazia ou ausente = painel aberto, sem senha: qualquer pessoa com o link vê e altera
 //   CEDRO_KEY     (opcional) chave da Cedro; se não vier, digite no painel (fica só na memória)
 //   PORT          porta HTTP (padrão 8080)
 //   DATA_DIR      pasta para parâmetros e histórico de calibração (padrão ./dados)
@@ -16,7 +17,8 @@ const http = require('http'), crypto = require('crypto'), fs = require('fs'), pa
 const PORT = +process.env.PORT || 8080;
 const SENHA = process.env.PAINEL_SENHA || '';
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'dados'));
-if (!SENHA || SENHA.length < 8) { console.error('Defina PAINEL_SENHA com pelo menos 8 caracteres.'); process.exit(1); }
+const SEM_SENHA = !SENHA;
+if (!SEM_SENHA && SENHA.length < 8) { console.error('PAINEL_SENHA precisa de pelo menos 8 caracteres (ou deixe vazia para abrir sem senha).'); process.exit(1); }
 if (typeof WebSocket !== 'function') { console.error('Precisa do Node 22 ou mais novo (WebSocket nativo).'); process.exit(1); }
 fs.mkdirSync(DATA_DIR, {recursive: true});
 
@@ -24,7 +26,7 @@ const htmlPath = process.env.PAINEL_HTML || [path.join(__dirname, 'painel-win-te
 if (!htmlPath) { console.error('Não achei painel-win-tempo-real.html. Defina PAINEL_HTML.'); process.exit(1); }
 const HTML = fs.readFileSync(htmlPath, 'utf8');
 const SCRIPT = HTML.slice(HTML.indexOf('<script>') + 8, HTML.lastIndexOf('</script>'));
-const PAGE = HTML.replace('<script>', '<script>window.__RELAY = true;</script>\n<script>');
+const PAGE = HTML.replace('<script>', `<script>window.__RELAY = true; window.__SEM_SENHA = ${SEM_SENHA};</script>\n<script>`);
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 /* ---------- motor: o mesmo script da página, sem tela ---------- */
@@ -62,7 +64,7 @@ let fails = 0, failUntil = 0;
 function onViewerMsg(v, m) {
   if (!v.auth) {
     if (m.kind !== 'relay.auth') return kill(v, 4001);
-    if (Date.now() < failUntil || !sameSecret(m.senha || '', SENHA)) { fails++; if (fails >= 5) { failUntil = Date.now() + 60000; fails = 0; } log('senha recusada'); return kill(v, 4001); }
+    if (!SEM_SENHA && (Date.now() < failUntil || !sameSecret(m.senha || '', SENHA))) { fails++; if (fails >= 5) { failUntil = Date.now() + 60000; fails = 0; } log('senha recusada'); return kill(v, 4001); }
     fails = 0; v.auth = true; viewers.add(v); log('espectador entrou', viewers.size);
     send(v, E.snapshot()); // estado inteiro do pregão; daqui em diante, as mensagens ao vivo
     return;
@@ -150,6 +152,6 @@ srv.on('upgrade', (req, sock) => {
   const gone = () => { clearTimeout(authTimer); if (!v.dead) { v.dead = true; viewers.delete(v); } };
   sock.on('close', gone); sock.on('error', gone);
 });
-srv.listen(PORT, () => log(`Painel WIN servidor na porta ${PORT}. Dados em ${DATA_DIR}. ${startKey ? 'Chave da Cedro pela variável de ambiente.' : 'Sem chave: digite no painel.'}`));
+srv.listen(PORT, () => log(`Painel WIN servidor na porta ${PORT}. Dados em ${DATA_DIR}. ${SEM_SENHA ? 'SEM SENHA: qualquer pessoa com o link entra. ' : ''}${startKey ? 'Chave da Cedro pela variável de ambiente.' : 'Sem chave: digite no painel.'}`));
 process.on('SIGTERM', () => { try { E.saveHist(); } catch (e) {} process.exit(0); });
 process.on('SIGINT', () => { try { E.saveHist(); } catch (e) {} process.exit(0); });

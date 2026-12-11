@@ -13,7 +13,7 @@ O servidor fica ligado à API da Cedro/Bleu o pregão inteiro e roda o mesmo mot
 
 | Variável | Para quê |
 |---|---|
-| `PAINEL_SENHA` | Obrigatória, com pelo menos 8 caracteres. É a senha que o painel pede para entrar. |
+| `PAINEL_SENHA` | Senha que o painel pede para entrar, com pelo menos 8 caracteres. Se ficar vazia ou ausente, o painel abre sem senha e se liga ao servidor sozinho; aí qualquer pessoa com o link vê o painel e pode trocar parâmetros e a chave da Cedro. |
 | `CEDRO_KEY` | Opcional. Se você não definir, digita a chave uma vez no painel e ela fica só na memória do servidor. Nesse caso, se o servidor reiniciar, é preciso digitar de novo. |
 | `PORT` | Porta HTTP. O padrão é 8080. |
 | `DATA_DIR` | Pasta onde ficam os parâmetros e o histórico de calibração. A chave nunca é gravada nela. |

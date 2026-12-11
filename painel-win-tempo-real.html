@@ -325,7 +325,7 @@ function freshState(mode) {
   };
 }
 S = freshState('off');
-const RELAY = !!window.__RELAY, HEADLESS = !!window.__HEADLESS;
+const RELAY = !!window.__RELAY, HEADLESS = !!window.__HEADLESS, SEM_SENHA = !!window.__SEM_SENHA;
 let CLOCK_OFF = 0; // viewer mode: server clock minus this device's clock
 const now = () => S.mode === 'replay' ? S.clock : Date.now() + CLOCK_OFF;
 
@@ -1138,10 +1138,10 @@ function readForm() {
 if (!HEADLESS) {
 fillForm();
 if (RELAY) {
-  $('lUrl').style.display = 'none'; $('lPass').style.display = '';
+  $('lUrl').style.display = 'none'; $('lPass').style.display = SEM_SENHA ? 'none' : '';
   $('lKeyTxt').textContent = 'Chave da Cedro (só se o servidor pedir)';
   $('cKey').placeholder = 'deixe vazio se o servidor já tem';
-  $('connSub').textContent = 'o servidor fica ligado à Cedro o pregão todo; a senha fica só na memória desta aba e a chave da Cedro só na memória do servidor';
+  $('connSub').textContent = SEM_SENHA ? 'o servidor fica ligado à Cedro o pregão todo e este painel abre sem senha; a chave da Cedro fica só na memória do servidor' : 'o servidor fica ligado à Cedro o pregão todo; a senha fica só na memória desta aba e a chave da Cedro só na memória do servidor';
 }
 $('fConn').addEventListener('submit', ev => {
   ev.preventDefault();
@@ -1165,7 +1165,8 @@ $('bSave').addEventListener('click', () => {
   if (RELAY) { if (RWS && RWS.readyState === 1) { relaySend({kind: 'relay.cfg', cfg: CFG}); $('histInfo').textContent = 'Parâmetros enviados ao servidor.'; } else $('histInfo').textContent = 'Conecte ao servidor antes de salvar os parâmetros.'; return; }
   $('histInfo').textContent = 'Parâmetros salvos.';
 });
-document.addEventListener('visibilitychange', () => { if (RELAY && document.visibilityState === 'visible' && !RSTOP && RPASS && (!RWS || RWS.readyState !== 1 || Date.now() - RLAST > 3000)) relayConnect(); });
+document.addEventListener('visibilitychange', () => { if (RELAY && document.visibilityState === 'visible' && !RSTOP && (RPASS || SEM_SENHA) && (!RWS || RWS.readyState !== 1 || Date.now() - RLAST > 3000)) relayConnect(); });
+if (RELAY && SEM_SENHA) relayConnect(); // painel aberto: liga ao servidor sozinho, sem clicar em Conectar
 $('bRec').addEventListener('click', () => { if (S.rec) { lastRec = S.rec; S.rec = null; } else { S.rec = []; lastRec = null; } });
 const download = (name, text, type) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); };
 $('bRecDl').addEventListener('click', () => { const r = S.rec && S.rec.length ? S.rec : lastRec; if (r) download(`painel-win-gravacao-${dayKey(Date.now())}.jsonl`, r.join('\n'), 'application/x-ndjson'); });
