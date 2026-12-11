@@ -15,6 +15,9 @@ O servidor fica ligado à API da Cedro/Bleu o pregão inteiro e roda o mesmo mot
 |---|---|
 | `PAINEL_SENHA` | Senha que o painel pede para entrar, com pelo menos 8 caracteres. Se ficar vazia ou ausente, o painel abre sem senha e se liga ao servidor sozinho; aí qualquer pessoa com o link vê o painel e pode trocar parâmetros e a chave da Cedro. |
 | `CEDRO_KEY` | Opcional. Se você não definir, digita a chave uma vez no painel e ela fica só na memória do servidor. Nesse caso, se o servidor reiniciar, é preciso digitar de novo. |
+| `CEDRO_SEM_CHAVE` | `1` quando a API da Cedro/Bleu aceita conexão sem chave (o servidor dela sem `WS_AUTH_KEY`). O painel liga sozinho, sem pedir chave. |
+| `PREGAO_ABRE` / `PREGAO_FECHA` | Horário em que o servidor fica ligado à Cedro, hora de Brasília. Padrão `08:40` e `18:50`. Fora disso, e em sábado e domingo, ele desliga da Cedro e o painel mostra "pregão fechado" com os números do último pregão. |
+| `PREGAO_FERIADOS` | Opcional. Dias úteis sem pregão, separados por vírgula, no formato `2026-12-24,2026-12-25`. |
 | `PORT` | Porta HTTP. O padrão é 8080. |
 | `DATA_DIR` | Pasta onde ficam os parâmetros e o histórico de calibração. A chave nunca é gravada nela. |
 | `CEDRO_URL` | Endereço do WebSocket. O padrão é `wss://cedro-api.bleu.com.br/v1/ws`. |

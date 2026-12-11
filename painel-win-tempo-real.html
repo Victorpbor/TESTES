@@ -347,6 +347,7 @@ function roleOf(tk) {
   return null;
 }
 let KEY = ''; // only in memory
+let SEM_CHAVE = false, FORA = ''; // servidor: API sem chave; texto de pregão fechado
 function buildUrl() {
   const u = new URL(CFG.url.trim());
   if (KEY) u.searchParams.set('key', KEY); else u.searchParams.delete('key');
@@ -765,6 +766,7 @@ function onCandles(d, snap) {
 /* ============================== integrity ============================== */
 function integrity(t) {
   settleTn(t);
+  if (FORA) return {reasons: ['pregão fechado, ' + FORA], fora: true, skew: NaN, gapsRecent: 0, gapPct: 0, gapMax: 2, phase: S.asset ? S.asset.status : null, tkS: null, ced: S.sys && S.sys.cedro_status};
   const r = [], P_ = P();
   const live = S.mode === 'live', mc = S.conns.main;
   if (S.mode === 'off') r.push('desconectado');
@@ -903,7 +905,8 @@ function renderHeader(t, I) {
   $('hL1').innerHTML = `<span class="num ${sgnCls(chg)}">${Number.isFinite(chg) ? (chg > 0 ? '+' : '') + f2(chg) + '%' : '—'}</span> · bid <span class="num" style="color:var(--ink)">${h(fpx(bb && bb.price))}</span> · ask <span class="num" style="color:var(--ink)">${h(fpx(ba && ba.price))}</span> · spread ${Number.isFinite(spr) ? h(f0(spr)) + ' tick' + (spr === 1 ? '' : 's') : '—'}`;
   $('hL2').innerHTML = `VWAP sessão <span class="num" style="color:var(--ink)">${h(fpx(vw))}</span> · preço <span class="num ${sgnCls(last - vw)}">${Number.isFinite(vw) && Number.isFinite(last) ? h(fs0(last - vw)) + ' pts' : '—'}</span> · máx <span class="num" style="color:var(--ink)">${h(fpx(hiD))}</span> · mín <span class="num" style="color:var(--ink)">${h(fpx(loD))}</span>`;
   const mode = $('hMode');
-  if (S.mode === 'replay') { mode.textContent = 'reprodução de gravação'; mode.style.color = 'var(--warn)'; mode.style.borderColor = '#5A4A1E'; }
+  if (FORA && S.mode !== 'replay') { mode.textContent = 'pregão fechado'; mode.style.color = 'var(--mut)'; mode.style.borderColor = 'var(--grid)'; }
+  else if (S.mode === 'replay') { mode.textContent = 'reprodução de gravação'; mode.style.color = 'var(--warn)'; mode.style.borderColor = '#5A4A1E'; }
   else if (S.mode === 'live' && !I.reasons.length) { mode.textContent = 'ao vivo'; mode.style.color = 'var(--ok)'; mode.style.borderColor = '#1F5A50'; }
   else if (S.mode === 'live') { mode.textContent = 'ao vivo · sem sinal'; mode.style.color = 'var(--sell)'; mode.style.borderColor = '#5A2A1E'; }
   else { mode.textContent = 'desconectado'; mode.style.color = 'var(--mut)'; mode.style.borderColor = 'var(--grid)'; }
@@ -912,7 +915,7 @@ function renderIntegrity(t, I) {
   const ok = !I.reasons.length;
   const kv = (k, v, bad) => `<div class="kv${bad ? ' bad' : ''}"><span>${h(k)}</span><span class="num">${h(v)}</span></div>`;
   const tps = S.tpsWin.length / 10;
-  let s = `<div style="display:flex;align-items:center;gap:8px;padding:4px 12px 4px 4px;border-right:1px solid var(--line);margin-right:4px"><span class="dot" style="background:${ok ? 'var(--ok)' : 'var(--sell)'}"></span><span style="font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:${ok ? 'var(--ok)' : 'var(--sell)'}">${ok ? 'Feed íntegro · sinais ativos' : 'Sem sinal'}</span></div>`;
+  let s = `<div style="display:flex;align-items:center;gap:8px;padding:4px 12px 4px 4px;border-right:1px solid var(--line);margin-right:4px"><span class="dot" style="background:${ok ? 'var(--ok)' : 'var(--sell)'}"></span><span style="font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:${ok ? 'var(--ok)' : 'var(--sell)'}">${ok ? 'Feed íntegro · sinais ativos' : I.fora ? 'Pregão fechado' : 'Sem sinal'}</span></div>`;
   s += kv('Cedro', I.ced ? String(I.ced).toLowerCase() : '—', I.ced && String(I.ced).toLowerCase() !== 'connected');
   s += kv('Replay ' + roles().main, S.replayAt && t - S.replayAt < 60000 ? 'sim' : 'não', S.replayAt && t - S.replayAt < 60000);
   s += kv('Fase', I.phase || '—', I.phase && I.phase !== 'active');
@@ -926,7 +929,7 @@ function renderIntegrity(t, I) {
   s += `<div style="margin-left:auto;align-self:center;font-size:11px;color:var(--mut);max-width:300px;padding:3px 4px">Qualquer item fora da faixa → página em cinza, sem sinal. Replay, fase ≠ active, gap ou atraso acima do limite bloqueiam.</div>`;
   $('integ').innerHTML = s;
   document.body.classList.toggle('nosig', !ok);
-  $('banner').innerHTML = ok ? '' : `<b>Sem sinal.</b> ${I.reasons.map(h).join(' · ')}`;
+  $('banner').innerHTML = ok ? '' : I.fora ? `<b>Pregão fechado.</b> O servidor só acompanha o mercado em dia útil, no horário do pregão; ${h(FORA)}. Os números abaixo são do último pregão.` : `<b>Sem sinal.</b> ${I.reasons.map(h).join(' · ')}`;
 }
 function renderM1(t) {
   const rows = [...S.rlp.values()].filter(r => r.inv !== 0 || r.state !== 'idle').sort((a, b) => Math.abs(b.inv) - Math.abs(a.inv)).slice(0, 6);
@@ -1095,8 +1098,8 @@ async function startReplay(file) {
 const enc = v => JSON.stringify(v, (k, x) => x instanceof Map ? {__m: [...x]} : x instanceof Set ? {__s: [...x]} : (typeof x === 'number' && !Number.isFinite(x)) ? {__n: Number.isNaN(x) ? 'NaN' : x > 0 ? 'Inf' : '-Inf'} : x);
 const dec = str => JSON.parse(str, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? (x.__m ? new Map(x.__m) : x.__s ? new Set(x.__s) : x.__n ? (x.__n === 'NaN' ? NaN : x.__n === 'Inf' ? Infinity : -Infinity) : x) : x);
 function connStatus() { const o = {}; for (const [id, c] of Object.entries(S.conns)) o[id] = {id, label: c.label, state: c.state, err: c.err || '', rtt: c.rtt, retryAt: c.retryAt || 0, openedAt: c.openedAt || 0}; return o; }
-function snapshot() { const {conns, rec, ...rest} = S; return enc({kind: 'relay.state', data: {S: {...rest, conns: connStatus()}, CFG, HIST, needKey: !KEY, now: Date.now()}}); }
-function statusMsg() { return enc({kind: 'relay.status', data: {conns: connStatus(), rtt: S.rtt, needKey: !KEY, now: Date.now()}}); }
+function snapshot() { const {conns, rec, ...rest} = S; return enc({kind: 'relay.state', data: {S: {...rest, conns: connStatus()}, CFG, HIST, needKey: !KEY && !SEM_CHAVE, fora: FORA, now: Date.now()}}); }
+function statusMsg() { return enc({kind: 'relay.status', data: {conns: connStatus(), rtt: S.rtt, needKey: !KEY && !SEM_CHAVE, fora: FORA, now: Date.now()}}); }
 let RWS = null, RPASS = '', RNEEDKEY = false, RTRIES = 0, RTIMER = null, RSTATUS = '', RLAST = 0, RSTOP = false;
 function relayUrl() { const u = new URL(location.href); u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'; u.pathname = u.pathname.replace(/[^/]*$/, '') + 'ws'; u.search = ''; u.hash = ''; return u.toString(); }
 function relaySend(o) { if (RWS && RWS.readyState === 1) RWS.send(JSON.stringify(o)); }
@@ -1116,12 +1119,12 @@ function relayConnect() {
     switch (m.kind) {
       case 'relay.state': {
         const d = m.data; S = d.S; S.mode = 'live'; S.rec = null;
-        CFG = d.CFG; parseLists(); HIST = d.HIST || {sessions: {}}; RNEEDKEY = !!d.needKey; CLOCK_OFF = d.now - Date.now();
+        CFG = d.CFG; parseLists(); HIST = d.HIST || {sessions: {}}; RNEEDKEY = !!d.needKey; FORA = d.fora || ''; CLOCK_OFF = d.now - Date.now();
         RSTATUS = 'ligado ao servidor'; fillForm(); break;
       }
       case 'relay.msg': handle(m.c, m.m, m.ts); break;
       case 'relay.status': {
-        const d = m.data; S.conns = d.conns; if (Number.isFinite(d.rtt)) S.rtt = d.rtt; RNEEDKEY = !!d.needKey;
+        const d = m.data; S.conns = d.conns; if (Number.isFinite(d.rtt)) S.rtt = d.rtt; RNEEDKEY = !!d.needKey; FORA = d.fora || '';
         const off = d.now - Date.now(); CLOCK_OFF = Math.abs(off - CLOCK_OFF) > 2000 ? off : CLOCK_OFF * 0.9 + off * 0.1; break;
       }
       case 'relay.err': RSTATUS = m.message || 'erro do servidor'; break;
@@ -1201,7 +1204,7 @@ setInterval(heartbeat, 1000);
 if (HEADLESS) setInterval(() => { if (S.mode === 'live') { const t = Date.now(); S.clock = t; periodic(t); } }, 1000);
 window.__painel = {get S() { return S; }, get CFG() { return CFG; }, get HIST() { return HIST; }, handle, fitHawkes, fitACD, startReplay,
   connect, disconnect, saveHist, snapshot, statusMsg, enc, dec, roles, plan, parseLists, fillForm,
-  setKey(k) { KEY = String(k || ''); }, hasKey() { return !!KEY; },
+  setKey(k) { KEY = String(k || ''); }, hasKey() { return !!KEY; }, setSemChave(b) { SEM_CHAVE = !!b; }, setFora(t) { FORA = String(t || ''); },
   setCfg(c) { CFG = {...CFG, ...c, p: {...CFG.p, ...((c && c.p) || {})}}; parseLists(); try { localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); } catch (e) {} }};
 }
 </script>

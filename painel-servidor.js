@@ -11,6 +11,10 @@
 //   DATA_DIR      pasta para parâmetros e histórico de calibração (padrão ./dados)
 //   CEDRO_URL     endereço WebSocket (padrão wss://cedro-api.bleu.com.br/v1/ws)
 //   PAINEL_HTML   caminho do painel-win-tempo-real.html (padrão: ao lado deste arquivo, ou na pasta acima)
+//   CEDRO_SEM_CHAVE  1 = a API aceita conexão sem chave (servidor dela sem WS_AUTH_KEY); liga sem pedir chave
+//   PREGAO_ABRE / PREGAO_FECHA  horário em que o servidor fica ligado à Cedro, hora de Brasília (padrão 08:40 e 18:50);
+//                 fora disso, em fim de semana e nos feriados, desliga da Cedro e o painel mostra "pregão fechado"
+//   PREGAO_FERIADOS  datas sem pregão, separadas por vírgula, no formato 2026-12-24
 'use strict';
 const http = require('http'), crypto = require('crypto'), fs = require('fs'), path = require('path'), vm = require('vm');
 
@@ -48,6 +52,9 @@ const E = win.__painel;
 if (process.env.CEDRO_URL) E.setCfg({url: process.env.CEDRO_URL});
 const startKey = process.env.CEDRO_KEY || '';
 if (startKey) E.setKey(startKey);
+const SEM_CHAVE = process.env.CEDRO_SEM_CHAVE === '1';
+E.setSemChave(SEM_CHAVE);
+const pronto = () => E.hasKey() || SEM_CHAVE;
 
 /* ---------- espectadores ---------- */
 const viewers = new Set();
@@ -72,8 +79,7 @@ function onViewerMsg(v, m) {
   if (m.kind === 'relay.key') {
     const k = String(m.key || '').trim(); if (!k) return;
     E.setKey(k); log('chave da Cedro recebida pelo painel; reconectando');
-    { const p = spParts(); dayOpened = `${p.year}-${p.month}-${p.day}`; }
-    E.connect(); broadcastState();
+    agenda(true); broadcastState();
   } else if (m.kind === 'relay.cfg' && m.cfg && typeof m.cfg === 'object') {
     const c = m.cfg, old = E.CFG, keys = ['main', 'next', 'ind', 'basket', 'mode'];
     const clean = {names: String(c.names ?? old.names), varejo: String(c.varejo ?? old.varejo), p: {}};
@@ -81,7 +87,7 @@ function onViewerMsg(v, m) {
     for (const [k, v] of Object.entries(c.p || {})) if (k in old.p && Number.isFinite(+v)) clean.p[k] = +v;
     const changed = keys.some(k => clean[k] !== old[k]);
     E.setCfg(clean); log('parâmetros alterados pelo painel', changed ? '(ativos mudaram: reconectando)' : '');
-    if (changed && E.hasKey()) { E.saveHist(); E.connect(); }
+    if (changed && ligado) { E.saveHist(); E.connect(); }
     broadcastState();
   }
 }
@@ -96,15 +102,44 @@ win.__tap = (c, m, ts) => {
 };
 setInterval(() => { if (!viewers.size) return; const s = E.statusMsg(); for (const v of viewers) send(v, s); }, 1000);
 
-/* ---------- dia novo: estado zerado antes da abertura ---------- */
-const spParts = () => Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23'}).formatToParts(new Date()).map(p => [p.type, p.value]));
-let dayOpened = '';
-setInterval(() => {
+/* ---------- horário do pregão: liga à Cedro só em dia útil, entre PREGAO_ABRE e PREGAO_FECHA ---------- */
+const hm = (v, d) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || '').trim()); return m ? (+m[1]) * 60 + (+m[2]) : d; };
+const ABRE = hm(process.env.PREGAO_ABRE, 8 * 60 + 40), FECHA = hm(process.env.PREGAO_FECHA, 18 * 60 + 50);
+const FERIADOS = new Set(String(process.env.PREGAO_FERIADOS || '').split(/[,;\s]+/).filter(Boolean));
+const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const spParts = (d = new Date()) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23'}).formatToParts(d).map(p => [p.type, p.value]));
+const diaUtil = p => !['Sat', 'Sun'].includes(p.weekday) && !FERIADOS.has(`${p.year}-${p.month}-${p.day}`);
+function dentroDoPregao(d = new Date()) { const p = spParts(d), m = (+p.hour) * 60 + (+p.minute); return diaUtil(p) && m >= ABRE && m < FECHA; }
+function proximaAbertura(now = new Date()) {
+  const p0 = spParts(now), m0 = (+p0.hour) * 60 + (+p0.minute);
+  if (diaUtil(p0) && m0 < ABRE) return `reabre hoje às ${hhmm(ABRE)}`;
+  const dias = ['dom.', 'seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.'];
+  for (let i = 1; i <= 15; i++) {
+    const d = new Date(now.getTime() + i * 86400000), p = spParts(d);
+    if (diaUtil(p)) return `reabre ${i === 1 ? 'amanhã' : dias[['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday)] + ` ${p.day}/${p.month}`} às ${hhmm(ABRE)}`;
+  }
+  return 'fora do horário do pregão';
+}
+let ligado = false, dayOpened = '';
+function agenda(forcar) {
+  const dentro = dentroDoPregao();
+  if (!dentro) {
+    E.setFora(proximaAbertura());
+    if (ligado) { ligado = false; log('fim do pregão: desligando da Cedro'); E.saveHist(); E.disconnect(true); broadcastState(); }
+    return;
+  }
+  E.setFora('');
+  if (!pronto()) return;
   const p = spParts(), day = `${p.year}-${p.month}-${p.day}`;
-  if (!E.hasKey()) return;
-  if (+p.hour >= 8 && day !== dayOpened) { dayOpened = day; log('novo pregão', day, ': zerando e reconectando'); E.saveHist(); E.connect(); broadcastState(); }
-}, 30000);
-if (startKey) { const p = spParts(); dayOpened = `${p.year}-${p.month}-${p.day}`; E.connect(); }
+  if (!ligado || forcar || day !== dayOpened) {
+    log(day !== dayOpened ? `pregão de ${day}: zerando e ligando à Cedro` : 'ligando à Cedro');
+    if (ligado) E.saveHist();
+    dayOpened = day; ligado = true; E.connect(); broadcastState();
+  }
+}
+setInterval(() => agenda(false), 30000);
+agenda(false);
+log(`horário do pregão: dias úteis, ${hhmm(ABRE)} às ${hhmm(FECHA)} (Brasília)${FERIADOS.size ? `; feriados: ${[...FERIADOS].join(', ')}` : ''}${SEM_CHAVE ? '; API sem chave' : ''}`);
 
 /* ---------- HTTP ---------- */
 const srv = http.createServer((req, res) => {
@@ -116,7 +151,7 @@ const srv = http.createServer((req, res) => {
   if (u.pathname === '/saude') {
     const S = E.S, main = S.conns.main;
     res.writeHead(200, {'content-type': 'application/json'});
-    return res.end(JSON.stringify({ok: true, temChave: E.hasKey(), conexaoPrincipal: main ? main.state : 'nenhuma', ultimoNegocio: S.lastTradeAt ? new Date(S.lastTradeAt).toISOString() : null, espectadores: viewers.size}));
+    return res.end(JSON.stringify({ok: true, temChave: E.hasKey(), semChave: SEM_CHAVE, pregaoAberto: dentroDoPregao(), ligadoCedro: ligado, conexaoPrincipal: main ? main.state : 'nenhuma', ultimoNegocio: S.lastTradeAt ? new Date(S.lastTradeAt).toISOString() : null, espectadores: viewers.size}));
   }
   res.writeHead(404); res.end();
 });
@@ -152,6 +187,6 @@ srv.on('upgrade', (req, sock) => {
   const gone = () => { clearTimeout(authTimer); if (!v.dead) { v.dead = true; viewers.delete(v); } };
   sock.on('close', gone); sock.on('error', gone);
 });
-srv.listen(PORT, () => log(`Painel WIN servidor na porta ${PORT}. Dados em ${DATA_DIR}. ${SEM_SENHA ? 'SEM SENHA: qualquer pessoa com o link entra. ' : ''}${startKey ? 'Chave da Cedro pela variável de ambiente.' : 'Sem chave: digite no painel.'}`));
+srv.listen(PORT, () => log(`Painel WIN servidor na porta ${PORT}. Dados em ${DATA_DIR}. ${SEM_SENHA ? 'SEM SENHA: qualquer pessoa com o link entra. ' : ''}${startKey ? 'Chave da Cedro pela variável de ambiente.' : SEM_CHAVE ? 'API da Cedro sem chave.' : 'Sem chave: digite no painel.'}`));
 process.on('SIGTERM', () => { try { E.saveHist(); } catch (e) {} process.exit(0); });
 process.on('SIGINT', () => { try { E.saveHist(); } catch (e) {} process.exit(0); });
