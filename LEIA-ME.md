@@ -17,7 +17,11 @@ O servidor fica ligado à API da Cedro/Bleu o pregão inteiro e roda o mesmo mot
 | `CEDRO_KEY` | Opcional. Se você não definir, digita a chave uma vez no painel e ela fica só na memória do servidor. Nesse caso, se o servidor reiniciar, é preciso digitar de novo. |
 | `CEDRO_SEM_CHAVE` | `1` quando a API da Cedro/Bleu aceita conexão sem chave (o servidor dela sem `WS_AUTH_KEY`). O painel liga sozinho, sem pedir chave. |
 | `PREGAO_ABRE` / `PREGAO_FECHA` | Horário em que o servidor fica ligado à Cedro, hora de Brasília. Padrão `08:40` e `18:50`. Fora disso, e em sábado e domingo, ele desliga da Cedro e o painel mostra "pregão fechado" com os números do último pregão. |
-| `PREGAO_FERIADOS` | Opcional. Dias úteis sem pregão, separados por vírgula, no formato `2026-12-24,2026-12-25`. |
+| `PREGAO_FERIADOS` | Opcional. Dias úteis sem pregão além dos que já vêm no servidor (calendário da B3 de dez/2026 e de 2027), separados por vírgula, no formato `2028-01-01`. |
+| `CONTRATO_AUTO` | `1` (padrão): o servidor escolhe sozinho o WIN e o IND vigentes e o próximo, e rola no dia seguinte ao vencimento (quarta mais próxima do dia 15 dos meses pares). `0`: usa o que estiver salvo. |
+| `ROLAGEM_DIAS` | Quantos dias úteis antes do vencimento passar para o próximo contrato. Padrão `0`. |
+| `PAINEL_TRAVADO` | `1`: ninguém muda parâmetros, contratos nem chave pelo painel. `0`: muda. Padrão: travado quando não há senha. |
+| `PAINEL_CFG` | JSON aplicado ao ligar, por exemplo `{"basket":"PETR4, VALE3","p":{"gapMaxPct":2}}`. É assim que se muda parâmetro com o painel travado. |
 | `PORT` | Porta HTTP. O padrão é 8080. |
 | `DATA_DIR` | Pasta onde ficam os parâmetros e o histórico de calibração. A chave nunca é gravada nela. |
 | `CEDRO_URL` | Endereço do WebSocket. O padrão é `wss://cedro-api.bleu.com.br/v1/ws`. |
@@ -66,3 +70,7 @@ Crie um Blueprint a partir do `render.yaml` e preencha `PAINEL_SENHA` no painel 
 - Se a conexão do celular cair, o painel fica cinza. Ao voltar, ele reconecta sozinho e recebe o estado completo de novo.
 - Mudar os parâmetros no painel e tocar em "Salvar parâmetros" altera o servidor. Se você trocar os ativos, o pregão do dia recomeça do zero.
 - O endereço `/saude` mostra se o servidor está conectado e quando chegou o último negócio. Ele não mostra nenhum dado sigiloso.
+
+## Conferir se o painel está funcionando
+
+`./checar-painel.sh` lê o `/saude` do servidor e imprime `OK` ou `FALHA` com o motivo (servidor fora do ar, não ligou à Cedro, conexão caída ou sem negócio há mais de 5 minutos durante o pregão). Sai com código 1 quando falha, para agendar e avisar.

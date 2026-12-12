@@ -14,7 +14,11 @@
 //   CEDRO_SEM_CHAVE  1 = a API aceita conexão sem chave (servidor dela sem WS_AUTH_KEY); liga sem pedir chave
 //   PREGAO_ABRE / PREGAO_FECHA  horário em que o servidor fica ligado à Cedro, hora de Brasília (padrão 08:40 e 18:50);
 //                 fora disso, em fim de semana e nos feriados, desliga da Cedro e o painel mostra "pregão fechado"
-//   PREGAO_FERIADOS  datas sem pregão, separadas por vírgula, no formato 2026-12-24
+//   PREGAO_FERIADOS  datas sem pregão além das que já vêm no arquivo (calendário B3 dez/2026 e 2027), formato 2026-12-24
+//   CONTRATO_AUTO    1 (padrão) = escolhe sozinho o WIN e o IND vigentes e o próximo, e rola depois do vencimento; 0 = usa o que estiver salvo
+//   ROLAGEM_DIAS     quantos dias úteis antes do vencimento passar para o próximo contrato (padrão 0: troca no dia seguinte ao vencimento)
+//   PAINEL_TRAVADO   1 = ninguém muda parâmetros, contratos nem chave pelo painel; 0 = muda. Padrão: travado quando não há senha
+//   PAINEL_CFG       JSON aplicado ao ligar, ex.: {"basket":"PETR4, VALE3","p":{"gapMaxPct":2}} (é assim que se muda parâmetro com o painel travado)
 'use strict';
 const http = require('http'), crypto = require('crypto'), fs = require('fs'), path = require('path'), vm = require('vm');
 
@@ -30,7 +34,6 @@ const htmlPath = process.env.PAINEL_HTML || [path.join(__dirname, 'painel-win-te
 if (!htmlPath) { console.error('Não achei painel-win-tempo-real.html. Defina PAINEL_HTML.'); process.exit(1); }
 const HTML = fs.readFileSync(htmlPath, 'utf8');
 const SCRIPT = HTML.slice(HTML.indexOf('<script>') + 8, HTML.lastIndexOf('</script>'));
-const PAGE = HTML.replace('<script>', `<script>window.__RELAY = true; window.__SEM_SENHA = ${SEM_SENHA};</script>\n<script>`);
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 /* ---------- motor: o mesmo script da página, sem tela ---------- */
@@ -55,6 +58,21 @@ if (startKey) E.setKey(startKey);
 const SEM_CHAVE = process.env.CEDRO_SEM_CHAVE === '1';
 E.setSemChave(SEM_CHAVE);
 const pronto = () => E.hasKey() || SEM_CHAVE;
+const TRAVADO = process.env.PAINEL_TRAVADO ? process.env.PAINEL_TRAVADO === '1' : SEM_SENHA;
+
+// limpa e aplica uma configuração (do painel ou de PAINEL_CFG); devolve true se os ativos mudaram
+const CFG_KEYS = ['main', 'next', 'ind', 'basket', 'mode'];
+function aplicaCfg(c) {
+  const old = E.CFG, clean = {names: String(c.names ?? old.names), varejo: String(c.varejo ?? old.varejo), p: {}};
+  for (const k of CFG_KEYS) clean[k] = String(c[k] ?? old[k]).slice(0, 300);
+  for (const k of ['main', 'next', 'ind']) clean[k] = clean[k].trim().toUpperCase();
+  for (const [k, v] of Object.entries(c.p || {})) if (k in old.p && Number.isFinite(+v)) clean.p[k] = +v;
+  const changed = CFG_KEYS.some(k => clean[k] !== old[k]);
+  E.setCfg(clean); return changed;
+}
+if (process.env.PAINEL_CFG) { try { aplicaCfg(JSON.parse(process.env.PAINEL_CFG)); log('PAINEL_CFG aplicado'); } catch (e) { log('PAINEL_CFG inválido, ignorado:', e.message); } }
+
+const PAGE = HTML.replace('<script>', `<script>window.__RELAY = true; window.__SEM_SENHA = ${SEM_SENHA}; window.__TRAVADO = ${TRAVADO};</script>\n<script>`);
 
 /* ---------- espectadores ---------- */
 const viewers = new Set();
@@ -76,17 +94,13 @@ function onViewerMsg(v, m) {
     send(v, E.snapshot()); // estado inteiro do pregão; daqui em diante, as mensagens ao vivo
     return;
   }
+  if (TRAVADO && (m.kind === 'relay.key' || m.kind === 'relay.cfg')) { log('painel travado: alteração recusada'); return send(v, E.enc({kind: 'relay.err', message: 'painel travado: parâmetros, contratos e chave só mudam no servidor'})); }
   if (m.kind === 'relay.key') {
     const k = String(m.key || '').trim(); if (!k) return;
     E.setKey(k); log('chave da Cedro recebida pelo painel; reconectando');
     agenda(true); broadcastState();
   } else if (m.kind === 'relay.cfg' && m.cfg && typeof m.cfg === 'object') {
-    const c = m.cfg, old = E.CFG, keys = ['main', 'next', 'ind', 'basket', 'mode'];
-    const clean = {names: String(c.names ?? old.names), varejo: String(c.varejo ?? old.varejo), p: {}};
-    for (const k of keys) clean[k] = String(c[k] ?? old[k]).slice(0, 300);
-    for (const [k, v] of Object.entries(c.p || {})) if (k in old.p && Number.isFinite(+v)) clean.p[k] = +v;
-    const changed = keys.some(k => clean[k] !== old[k]);
-    E.setCfg(clean); log('parâmetros alterados pelo painel', changed ? '(ativos mudaram: reconectando)' : '');
+    const changed = aplicaCfg(m.cfg); log('parâmetros alterados pelo painel', changed ? '(ativos mudaram: reconectando)' : '');
     if (changed && ligado) { E.saveHist(); E.connect(); }
     broadcastState();
   }
@@ -105,7 +119,9 @@ setInterval(() => { if (!viewers.size) return; const s = E.statusMsg(); for (con
 /* ---------- horário do pregão: liga à Cedro só em dia útil, entre PREGAO_ABRE e PREGAO_FECHA ---------- */
 const hm = (v, d) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || '').trim()); return m ? (+m[1]) * 60 + (+m[2]) : d; };
 const ABRE = hm(process.env.PREGAO_ABRE, 8 * 60 + 40), FECHA = hm(process.env.PREGAO_FECHA, 18 * 60 + 50);
-const FERIADOS = new Set(String(process.env.PREGAO_FERIADOS || '').split(/[,;\s]+/).filter(Boolean));
+// dias úteis sem pregão, do calendário da B3 (notícia de 02/12/2026 e Ofício Circular 057/2026-VNC)
+const FERIADOS_B3 = ['2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01', '2027-02-08', '2027-02-09', '2027-03-26', '2027-04-21', '2027-05-27', '2027-09-07', '2027-10-12', '2027-11-02', '2027-11-15', '2027-12-24', '2027-12-31'];
+const FERIADOS = new Set([...FERIADOS_B3, ...String(process.env.PREGAO_FERIADOS || '').split(/[,;\s]+/).filter(Boolean)]);
 const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const spParts = (d = new Date()) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23'}).formatToParts(d).map(p => [p.type, p.value]));
 const diaUtil = p => !['Sat', 'Sun'].includes(p.weekday) && !FERIADOS.has(`${p.year}-${p.month}-${p.day}`);
@@ -120,6 +136,37 @@ function proximaAbertura(now = new Date()) {
   }
   return 'fora do horário do pregão';
 }
+/* ---------- contratos vigentes: WIN e IND vencem na quarta mais próxima do dia 15 dos meses pares ---------- */
+const CONTRATO_AUTO = process.env.CONTRATO_AUTO !== '0';
+const ROLAGEM_DIAS = Math.max(0, +process.env.ROLAGEM_DIAS || 0);
+const LETRA = {2: 'G', 4: 'J', 6: 'M', 8: 'Q', 10: 'V', 12: 'Z'};
+const iso = ms => new Date(ms).toISOString().slice(0, 10);
+const utilIso = d => { const w = new Date(d + 'T12:00:00Z').getUTCDay(); return w !== 0 && w !== 6 && !FERIADOS.has(d); };
+function vencimento(y, m) {
+  const d15 = Date.UTC(y, m - 1, 15, 12), wd = new Date(d15).getUTCDay();
+  let diff = 3 - wd; if (diff > 3) diff -= 7; if (diff < -3) diff += 7;
+  let d = iso(d15 + diff * 86400000);
+  while (!utilIso(d)) d = iso(Date.parse(d + 'T12:00:00Z') + 86400000);
+  return d;
+}
+function diasUteisAntes(d, n) { let x = d; while (n > 0) { x = iso(Date.parse(x + 'T12:00:00Z') - 86400000); if (utilIso(x)) n--; } return x; }
+function contratosDe(hoje) {
+  let y = +hoje.slice(0, 4), m = +hoje.slice(5, 7); if (m % 2) m++;
+  const lista = [];
+  for (let i = 0; i < 4; i++) { if (m > 12) { m -= 12; y++; } lista.push({y, m, venc: vencimento(y, m)}); m += 2; }
+  const k = lista.findIndex(c => hoje < diasUteisAntes(c.venc, ROLAGEM_DIAS) || (ROLAGEM_DIAS === 0 && hoje <= c.venc));
+  const cod = (pre, c) => `${pre}${LETRA[c.m]}${String(c.y).slice(2)}`;
+  const a = lista[k], b = lista[k + 1];
+  return {main: cod('WIN', a), next: cod('WIN', b), ind: cod('IND', a), venc: a.venc};
+}
+function ajustaContratos() {
+  if (!CONTRATO_AUTO) return false;
+  const p = spParts(), c = contratosDe(`${p.year}-${p.month}-${p.day}`), o = E.CFG;
+  if (c.main === o.main && c.next === o.next && c.ind === o.ind) return false;
+  log(`contratos: ${o.main}/${o.next}/${o.ind} → ${c.main}/${c.next}/${c.ind} (vencimento do vigente: ${c.venc})`);
+  aplicaCfg({main: c.main, next: c.next, ind: c.ind}); return true;
+}
+
 let ligado = false, dayOpened = '';
 function agenda(forcar) {
   const dentro = dentroDoPregao();
@@ -131,15 +178,17 @@ function agenda(forcar) {
   E.setFora('');
   if (!pronto()) return;
   const p = spParts(), day = `${p.year}-${p.month}-${p.day}`;
+  if (ajustaContratos() && ligado) forcar = true;
   if (!ligado || forcar || day !== dayOpened) {
     log(day !== dayOpened ? `pregão de ${day}: zerando e ligando à Cedro` : 'ligando à Cedro');
     if (ligado) E.saveHist();
     dayOpened = day; ligado = true; E.connect(); broadcastState();
   }
 }
+ajustaContratos();
 setInterval(() => agenda(false), 30000);
 agenda(false);
-log(`horário do pregão: dias úteis, ${hhmm(ABRE)} às ${hhmm(FECHA)} (Brasília)${FERIADOS.size ? `; feriados: ${[...FERIADOS].join(', ')}` : ''}${SEM_CHAVE ? '; API sem chave' : ''}`);
+log(`horário do pregão: dias úteis, ${hhmm(ABRE)} às ${hhmm(FECHA)} (Brasília); ${FERIADOS.size} dias úteis sem pregão no calendário${SEM_CHAVE ? '; API sem chave' : ''}; contratos ${CONTRATO_AUTO ? 'automáticos' : 'fixos'}: ${E.CFG.main}/${E.CFG.next}/${E.CFG.ind}${TRAVADO ? '; painel travado' : ''}`);
 
 /* ---------- HTTP ---------- */
 const srv = http.createServer((req, res) => {
@@ -149,9 +198,13 @@ const srv = http.createServer((req, res) => {
     return res.end(PAGE);
   }
   if (u.pathname === '/saude') {
-    const S = E.S, main = S.conns.main;
+    const S = E.S, main = S.conns.main, agora = Date.now();
+    let motivos = []; try { motivos = E.integrity(agora).reasons; } catch (e) {}
     res.writeHead(200, {'content-type': 'application/json'});
-    return res.end(JSON.stringify({ok: true, temChave: E.hasKey(), semChave: SEM_CHAVE, pregaoAberto: dentroDoPregao(), ligadoCedro: ligado, conexaoPrincipal: main ? main.state : 'nenhuma', ultimoNegocio: S.lastTradeAt ? new Date(S.lastTradeAt).toISOString() : null, espectadores: viewers.size}));
+    return res.end(JSON.stringify({ok: true, temChave: E.hasKey(), semChave: SEM_CHAVE, travado: TRAVADO, pregaoAberto: dentroDoPregao(), ligadoCedro: ligado,
+      contrato: E.CFG.main, proximo: E.CFG.next, ind: E.CFG.ind, conexaoPrincipal: main ? main.state : 'nenhuma',
+      ultimoNegocio: S.lastTradeAt ? new Date(S.lastTradeAt).toISOString() : null, segundosSemNegocio: S.lastTradeAt ? Math.round((agora - S.lastTradeAt) / 1000) : null,
+      semSinal: motivos, espectadores: viewers.size}));
   }
   res.writeHead(404); res.end();
 });

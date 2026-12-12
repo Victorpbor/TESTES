@@ -326,7 +326,7 @@ function freshState(mode) {
   };
 }
 S = freshState('off');
-const RELAY = !!window.__RELAY, HEADLESS = !!window.__HEADLESS, SEM_SENHA = !!window.__SEM_SENHA;
+const RELAY = !!window.__RELAY, HEADLESS = !!window.__HEADLESS, SEM_SENHA = !!window.__SEM_SENHA, TRAVADO = !!window.__TRAVADO;
 let CLOCK_OFF = 0; // viewer mode: server clock minus this device's clock
 const now = () => S.mode === 'replay' ? S.clock : Date.now() + CLOCK_OFF;
 
@@ -1149,6 +1149,11 @@ function fillForm() {
   $('pNames').value = CFG.names; $('pVarejo').value = CFG.varejo;
   $('params').innerHTML = PDEF.map(([k, lab]) => `<label class="f">${h(lab)}<input id="p_${k}" inputmode="decimal" value="${h(CFG.p[k])}"></label>`).join('');
   $('histInfo').textContent = `${Object.keys(HIST.sessions).length} pregões guardados neste navegador`;
+  if (RELAY && TRAVADO) {
+    for (const id of ['cKey', 'cMain', 'cNext', 'cInd', 'cBasket', 'cMode', 'pNames', 'pVarejo', 'bSave']) { const el = $(id); if (el) el.disabled = true; }
+    for (const el of $('params').querySelectorAll('input')) el.disabled = true;
+    $('histInfo').textContent = 'Parâmetros travados: só mudam no servidor.';
+  }
 }
 function readForm() {
   CFG.url = $('cUrl').value.trim(); CFG.main = $('cMain').value.trim().toUpperCase(); CFG.next = $('cNext').value.trim().toUpperCase(); CFG.ind = $('cInd').value.trim().toUpperCase(); CFG.basket = $('cBasket').value; CFG.mode = $('cMode').value;
@@ -1163,7 +1168,8 @@ if (RELAY) {
   $('lUrl').style.display = 'none'; $('lPass').style.display = SEM_SENHA ? 'none' : '';
   $('lKeyTxt').textContent = 'Chave da Cedro (só se o servidor pedir)';
   $('cKey').placeholder = 'deixe vazio se o servidor já tem';
-  $('connSub').textContent = SEM_SENHA ? 'o servidor fica ligado à Cedro o pregão todo e este painel abre sem senha; a chave da Cedro fica só na memória do servidor' : 'o servidor fica ligado à Cedro o pregão todo; a senha fica só na memória desta aba e a chave da Cedro só na memória do servidor';
+  if (TRAVADO) $('cKey').placeholder = 'travado: a chave fica no servidor';
+  $('connSub').textContent = TRAVADO ? 'o servidor liga à Cedro sozinho nos dias úteis, das 08:40 às 18:50; contratos e parâmetros ficam fixos no servidor' : SEM_SENHA ? 'o servidor fica ligado à Cedro o pregão todo e este painel abre sem senha; a chave da Cedro fica só na memória do servidor' : 'o servidor fica ligado à Cedro o pregão todo; a senha fica só na memória desta aba e a chave da Cedro só na memória do servidor';
 }
 $('fConn').addEventListener('submit', ev => {
   ev.preventDefault();
@@ -1203,7 +1209,7 @@ render();
 setInterval(heartbeat, 1000);
 if (HEADLESS) setInterval(() => { if (S.mode === 'live') { const t = Date.now(); S.clock = t; periodic(t); } }, 1000);
 window.__painel = {get S() { return S; }, get CFG() { return CFG; }, get HIST() { return HIST; }, handle, fitHawkes, fitACD, startReplay,
-  connect, disconnect, saveHist, snapshot, statusMsg, enc, dec, roles, plan, parseLists, fillForm,
+  connect, disconnect, saveHist, snapshot, integrity, statusMsg, enc, dec, roles, plan, parseLists, fillForm,
   setKey(k) { KEY = String(k || ''); }, hasKey() { return !!KEY; }, setSemChave(b) { SEM_CHAVE = !!b; }, setFora(t) { FORA = String(t || ''); },
   setCfg(c) { CFG = {...CFG, ...c, p: {...CFG.p, ...((c && c.p) || {})}}; parseLists(); try { localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); } catch (e) {} }};
 }
